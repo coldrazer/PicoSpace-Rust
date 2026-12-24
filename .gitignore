@@ -1,0 +1,13 @@
+.gradle/
+build/
+target/
+local.properties
+*.log
+.DS_Store
+benchmarks/*.apk
+benchmarks/original/
+benchmarks/probe/
+benchmarks/comparison.html
+benchmarks/results/
+__pycache__/
+.ruff_cache/

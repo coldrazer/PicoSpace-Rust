@@ -1,0 +1,10 @@
+PicoSpace Rust
+
+This project includes material derived from PICO Spatial Bench by Ra9mirez11
+(https://github.com/Ra9mirez11/pico-spatial-bench, commit 1e836ec).
+The upstream MIT license is included in assets/UPSTREAM-LICENSE.
+The Ubuntu Light typeface distributed through epaint_default_fonts is covered
+by the Ubuntu Font Licence in app/src/main/assets/UFL.txt.
+The Khronos OpenXR loader is packaged from Maven Central under Apache 2.0.
+OpenXR and Vulkan are trademarks of The Khronos Group Inc.
+This is an independent project and is not endorsed by PICO or Khronos.
