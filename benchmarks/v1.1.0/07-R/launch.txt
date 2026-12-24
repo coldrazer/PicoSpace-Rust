@@ -1,0 +1,7 @@
+Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.picospatialbench.nativebench/android.app.NativeActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.picospatialbench.nativebench/android.app.NativeActivity
+TotalTime: 123
+WaitTime: 126
+Complete

@@ -1,0 +1,68 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 4261769 Realtime: 4261769
+
+** MEMINFO in pid 1762 [com.pico.xr.openxr_runtime] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    11337    11248        0   233180    15268   317712   301298     7195
+  Dalvik Heap     5629     5420        0        0    13324     8177     6133     2044
+ Dalvik Other     1075     1036        0      112     2020                           
+        Stack      716      716        0      808      728                           
+       Ashmem      338       28       48        0     1424                           
+    Other dev       33        0       28        0      328                           
+     .so mmap     4976      148      276      640    62400                           
+    .jar mmap     1204        0        0        0    38680                           
+    .apk mmap    11505       44     9572      236    17536                           
+    .ttf mmap       42        0        0        0      224                           
+    .dex mmap       78        0        0        0     1020                           
+    .oat mmap      324        0        0        0    10248                           
+    .art mmap      811      212        0        0    22412                           
+   Other mmap       37        4        0        0     1240                           
+      Unknown     1419     1008      140     1328    12176                           
+        TOTAL   275828    19864    10064   236304   199028   325889   307431     9239
+ 
+** GPUMEM mapped include Gfx dev, Pss/Rss Total = others items(exclude Gfx dev) + GPUMEM mapped **
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     5632                          35736
+         Native Heap:    11248                          15268
+                Code:    10040                         130144
+               Stack:      716                            728
+            Graphics:        0                              0
+       Private Other:     2292
+              System:   245900
+             Unknown:                                   17152
+ 
+           TOTAL PSS:   275828            TOTAL RSS:   199028       TOTAL SWAP PSS:   236304
+ 
+** GPUMEM mapped include Gfx dev, Graphics = EGL mtrack + GL mtrack + GPUMEM mapped **
+ 
+ Objects
+               Views:        0         ViewRootImpl:        0
+         AppContexts:        6           Activities:        0
+              Assets:        8        AssetManagers:        0
+       Local Binders:       22        Proxy Binders:       80
+       Parcel memory:       23         Parcel count:      106
+    Death Recipients:        2             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+    Other (malloced):      282                             25
+ Other (nonmalloced):       80                             56
+   Bitmap (malloced):        1                           4096
+ 
+ SQL
+         MEMORY_USED:      120
+  PAGECACHE_OVERFLOW:       59          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       48             85   175    58     8  /data/user_de/0/com.pico.xr.openxr_runtime/databases/app_configs.db
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+            175            59           234  /data/user_de/0/com.pico.xr.openxr_runtime/databases/app_configs.db

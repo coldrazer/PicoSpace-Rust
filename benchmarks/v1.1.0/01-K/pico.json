@@ -1,0 +1,278 @@
+{
+  "metadata": {
+    "package": "com.picospatialbench.app",
+    "report_id": "com.picospatialbench.app_1798144923633_20",
+    "durationSeconds": 20,
+    "totalSamples": 20,
+    "timestamp": "2026-12-24T20:42:23.635Z",
+    "timeAlignment": {
+      "strategy": "logcat-anchor-with-hb-fallback",
+      "heartbeatMs": 1000
+    }
+  },
+  "diagnosis": {
+    "result": "FAIL",
+    "category": "SPR",
+    "suggestion": "There is a bottleneck in system resources. View Spatial Runtime FPS origin data and further analyze the cause of lag using Trace."
+  },
+  "summary": {
+    "appFps": {
+      "avg": 0,
+      "max": 0,
+      "min": 0,
+      "p5": 0,
+      "p10": 0,
+      "p50": 0,
+      "dropsCount": 0
+    },
+    "sysFps": {
+      "avg": 65.75,
+      "max": 73,
+      "min": 62,
+      "p5": 62,
+      "p10": 62.9,
+      "p50": 66
+    },
+    "gpuUsage": {
+      "avg": 0,
+      "max": 0
+    },
+    "gpuFreq": {
+      "avg": 0,
+      "max": 0
+    },
+    "systemCpu": {
+      "avg": 39.79,
+      "max": 76
+    },
+    "appCpu": {
+      "avg": 4.84,
+      "max": 8
+    },
+    "gpuTemp": {
+      "start": 0,
+      "end": 0,
+      "max": 0,
+      "trend": "stable"
+    }
+  },
+  "jankWindows": [],
+  "rawData": [
+    {
+      "timeMs": 1798144924171,
+      "appFps": null,
+      "sysFps": 70,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": null,
+      "appCpu": null
+    },
+    {
+      "timeMs": 1798144925188,
+      "appFps": null,
+      "sysFps": 62,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "32%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144926188,
+      "appFps": null,
+      "sysFps": 66,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "28%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144927188,
+      "appFps": null,
+      "sysFps": 73,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "32%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144928204,
+      "appFps": null,
+      "sysFps": 64,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "32%",
+      "appCpu": "4%",
+      "filledFields": [
+        "systemCpu",
+        "appCpu"
+      ]
+    },
+    {
+      "timeMs": 1798144929205,
+      "appFps": null,
+      "sysFps": 65,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "32%",
+      "appCpu": "8%"
+    },
+    {
+      "timeMs": 1798144930206,
+      "appFps": null,
+      "sysFps": 65,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "32%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144931221,
+      "appFps": null,
+      "sysFps": 66,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "40%",
+      "appCpu": "8%"
+    },
+    {
+      "timeMs": 1798144932238,
+      "appFps": null,
+      "sysFps": 63,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "40%",
+      "appCpu": "8%",
+      "filledFields": [
+        "systemCpu",
+        "appCpu"
+      ]
+    },
+    {
+      "timeMs": 1798144933238,
+      "appFps": null,
+      "sysFps": 66,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "36%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144934254,
+      "appFps": null,
+      "sysFps": 66,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "40%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144935255,
+      "appFps": null,
+      "sysFps": 63,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "76%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144936271,
+      "appFps": null,
+      "sysFps": 70,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "56%",
+      "appCpu": "8%"
+    },
+    {
+      "timeMs": 1798144937288,
+      "appFps": null,
+      "sysFps": 63,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "56%",
+      "appCpu": "8%",
+      "filledFields": [
+        "systemCpu",
+        "appCpu"
+      ]
+    },
+    {
+      "timeMs": 1798144938288,
+      "appFps": null,
+      "sysFps": 64,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "36%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144939304,
+      "appFps": null,
+      "sysFps": 66,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "36%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144940321,
+      "appFps": null,
+      "sysFps": 66,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "40%",
+      "appCpu": "0%"
+    },
+    {
+      "timeMs": 1798144941321,
+      "appFps": null,
+      "sysFps": 67,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "36%",
+      "appCpu": "4%"
+    },
+    {
+      "timeMs": 1798144942338,
+      "appFps": null,
+      "sysFps": 68,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "36%",
+      "appCpu": "4%",
+      "filledFields": [
+        "systemCpu",
+        "appCpu"
+      ]
+    },
+    {
+      "timeMs": 1798144943354,
+      "appFps": null,
+      "sysFps": 62,
+      "gpuUsage": "0%",
+      "gpuFreq": "0Mhz",
+      "gpuTemp": "0°C",
+      "systemCpu": "40%",
+      "appCpu": "4%"
+    }
+  ]
+}

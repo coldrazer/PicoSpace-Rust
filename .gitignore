@@ -11,3 +11,4 @@ benchmarks/comparison.html
 benchmarks/results/
 __pycache__/
 .ruff_cache/
+*.apk

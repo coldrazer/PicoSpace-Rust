@@ -1,11 +1,12 @@
 """Summarize one PICO Emulator capture using standard-library Python only."""
+
 import csv
 import hashlib
 import json
 import math
-from pathlib import Path
 import statistics
 import sys
+from pathlib import Path
 
 folder, apk = map(Path, sys.argv[1:])
 with (folder / "frames.csv").open() as file:
@@ -13,17 +14,22 @@ with (folder / "frames.csv").open() as file:
 if [int(r["interval"]) for r in rows] != list(range(1, 3601)):
     raise ValueError("Expected 3,600 consecutive measured intervals")
 
+
 def samples(key):
     return [float(r[key]) for r in rows if r[key]]
+
 
 def summary(label, values):
     if not values:
         return f"| {label} | unavailable | – | – | – | – |"
     values.sort()
+
     def pct(rank):
         return values[math.ceil(len(values) * rank / 100) - 1]
+
     stats = [statistics.mean(values), pct(50), pct(95), pct(99), max(values)]
     return f"| {label} | " + " | ".join(f"{v:.3f}" for v in stats) + " |"
+
 
 raw = json.loads((folder / "pico-live.json").read_text())
 runtime = raw["summary"]["sysFps"]
@@ -40,18 +46,20 @@ session = (folder / "session.txt").read_text().splitlines()
 settings = next(s.split("::app: ")[-1] for s in session if "per eye" in s)
 explanation = ""
 if not app and verdict.get("category") == "SPR":
-    explanation = ("In PICO CLI 1.0.0, the runtime-only test flags any sample below 90 FPS "
-                   "when app FPS is unavailable. This run averaged "
-                   f"{1000/statistics.mean(periods):.2f} Hz in the predicted OpenXR cadence. "
-                   "The flag alone cannot establish a rendering bottleneck.")
+    explanation = (
+        "In PICO CLI 1.0.0, the runtime-only test flags any sample below 90 FPS "
+        "when app FPS is unavailable. This run averaged "
+        f"{1000 / statistics.mean(periods):.2f} Hz in the predicted OpenXR cadence. "
+        "The flag alone cannot establish a rendering bottleneck."
+    )
 report = f"""# PicoSpace Rust 1.1.0
 
 ## PICO Emulator run
 
 {device[0]}, system build {device[1]}, Android API {device[2]}. {settings}.
 
-**{len(rows)/seconds:.2f} stereo submissions per second** across {len(rows):,} intervals in {seconds:.3f} seconds.
-The OpenXR predicted display period averaged {statistics.mean(periods):.3f} ms. Across all samples, {100*slow/len(rows):.2f}% ({slow:,} of {len(rows):,}) exceeded 1.5 times the predicted period.
+**{len(rows) / seconds:.2f} stereo submissions per second** across {len(rows):,} intervals in {seconds:.3f} seconds.
+The OpenXR predicted display period averaged {statistics.mean(periods):.3f} ms. Across all samples, {100 * slow / len(rows):.2f}% ({slow:,} of {len(rows):,}) exceeded 1.5 times the predicted period.
 
 | Duration in ms | Mean | P50 | P95 | P99 | Max |
 |---|---:|---:|---:|---:|---:|
@@ -62,11 +70,11 @@ The OpenXR predicted display period averaged {statistics.mean(periods):.3f} ms. 
 
 ## PICO CLI live profiler
 
-The separate {raw['metadata']['durationSeconds']}-second collection reported spatial runtime FPS averaging {runtime['avg']} (range {runtime['min']}–{runtime['max']}). Its app FPS channel was {app_fps}.
+The separate {raw["metadata"]["durationSeconds"]}-second collection reported spatial runtime FPS averaging {runtime["avg"]} (range {runtime["min"]}–{runtime["max"]}). Its app FPS channel was {app_fps}.
 
-**Profiler verdict — {verdict['result']} ({verdict.get('category','')})**
+**Profiler verdict — {verdict["result"]} ({verdict.get("category", "")})**
 
-> {verdict.get('suggestion','')}
+> {verdict.get("suggestion", "")}
 
 {explanation}
 

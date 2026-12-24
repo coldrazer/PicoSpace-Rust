@@ -4,3 +4,6 @@
 *.sh text eol=lf
 gradlew text eol=lf
 benchmarks/v*/** -text
+# Keep raw Android dumps, CSV line endings and diff context unchanged.
+benchmarks/v*/** -whitespace
+benchmarks/*.patch -whitespace

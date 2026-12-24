@@ -1,0 +1,136 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoSpace · Rust @@VERSION@@ vs Kotlin · PICO Emulator</title>
+<meta name="description" content="Compare native Rust, OpenXR and Vulkan with Kotlin Spatial SDK on PICO Emulator. Inspect each frame interval, processor cost, memory use and launch time.">
+<meta name="theme-color" content="#00131f">
+<meta property="og:image" content="https://coldrazer.github.io/PicoSpace-Rust/media/picospace.png">
+<style>
+:root{--ink:#112636;--sub:#516674;--blue:#2359b9;--teal:#00796c;--rule:#d7e1e4;--paper:#f5f8f8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);font:16px/1.55 system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}main{max-width:1136px;margin:auto;padding:36px 30px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--rule);padding-bottom:17px}
+.kicker,header{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:1.3px;text-transform:uppercase}header svg{vertical-align:middle;margin-right:10px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5vw,58px);letter-spacing:-.055em;line-height:1.06;margin:34px 0 14px}h2{font-size:28px;line-height:1.2;letter-spacing:-.035em;margin-bottom:9px}h3{font-size:18px;letter-spacing:-.025em}p{max-width:890px;color:var(--sub)}.lede{font-size:19px}
+.pair,.cards{display:grid;gap:18px;margin:28px 0;grid-template-columns:1fr 1fr}
+.cards{grid-template-columns:repeat(3,1fr);gap:14px}
+article,section,details{padding:24px;border:1px solid var(--rule);border-radius:16px;background:white}section,details{margin-top:20px}article{padding:19px 20px}.value{font-size:36px;font-weight:640;letter-spacing:-1.6px;line-height:1.25;margin:6px 0}small,.muted,.note{color:var(--sub);font-size:14px}.k{color:var(--blue)}.r{color:var(--teal)}figure{margin:0;min-width:0}figcaption{display:flex;gap:6px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;margin:0 2px 8px;font-weight:650}img{display:block;max-width:100%;border-radius:12px;cursor:zoom-in}.pair b:before,.dot:before{content:'';background:currentColor;display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+.scroll{overflow-x:auto;margin:14px 0 10px}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:15px;white-space:nowrap}th,td{padding:12px 14px;border-bottom:1px solid #e6edef}td:first-child,th:first-child{text-align:left;padding-left:0}td:last-child,th:last-child{padding-right:1px}th{color:var(--sub);font-size:13px}tr:last-child td{border:0}tbody tr:hover{background:#f6fafa}td small{font-size:12px;display:block}td b{font-weight:620}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:16px 0 10px}
+button,select{border:1px solid #c9d8dd;border-radius:7px;background:white;color:var(--ink);padding:8px 13px;font:600 14px system-ui;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+canvas{display:block;width:100%;height:240px}.canvas{margin:12px 0 10px;position:relative}
+summary{cursor:pointer;font-weight:650}li{margin:10px 0;color:var(--sub)}.legend{display:flex;gap:18px;flex-wrap:wrap;font-weight:650;font-size:14px}
+#hover{min-height:24px;font:13px/1.5 ui-monospace,monospace;color:var(--sub)}.tag{font-size:12px;color:#88601b;background:#fff4d8;border-radius:5px;padding:4px 7px}footer{margin-top:30px;font-size:13px;color:var(--sub)}
+dialog{width:min(97vw,1650px);padding:8px;border:none;border-radius:16px}dialog img{cursor:zoom-out}dialog::backdrop{background:#091521ed}
+@media(max-width:780px){main{padding:22px 15px}.cards,.pair{grid-template-columns:1fr;gap:12px}.cards{gap:8px}article,section,details{padding:15px}article .value{font-size:29px}header{font-size:10px}th,td{padding:9px}td{font-size:14px}.pair small{font-size:12px}}
+@media print{body{background:white}section,details,table{break-inside:avoid}main{padding:0}button,select{display:none}}
+@@THEME@@
+</style>
+<main>
+<header><span>XR Benchmarks &nbsp; / &nbsp; v@@VERSION@@</span>
+<nav><a href="https://github.com/coldrazer/PicoSpace-Rust">GitHub ↗</a>
+<a class="primary" href="https://github.com/coldrazer/PicoSpace-Rust/releases/download/v1.1.0/PicoSpace-Rust-1.1.0-debug.apk">Download APK ↓</a></nav></header>
+<img class="banner" src="@@BANNER@@" width="2172" height="724" alt="PicoSpace • Rust, OpenXR and Vulkan" style="height:auto">
+<div class="kicker">PICO Emulator &nbsp; / &nbsp; ARM64 &nbsp; / &nbsp; 60 Hz</div>
+<h1>Kotlin vs. native Rust</h1>
+<div class="controls"><nav><a href="#pacing">Frame pacing</a> <a href="#cpu-cost">CPU</a> <a href="#all-runs">All runs</a></nav><a href="@@OTHER_URL@@">@@OTHER_TITLE@@ ↗</a></div>
+<p class="lede" id="intro"></p>
+<div class="cards" id="cards"></div>
+<div class="pair">
+<figure><figcaption><b class="k">Original Kotlin</b><small>Spatial SDK 6.3.4 · Mixed Stage</small></figcaption><img tabindex="0" src="@@K@@" alt="Kotlin mixed room with a spinning chrome gem"></figure>
+<figure><figcaption><b class="r">Native Rust</b><small>OpenXR · Vulkan · Passthrough</small></figcaption><img tabindex="0" src="@@R@@" alt="Rust mixed room with a spinning chrome gem"></figure>
+</div>
+<p class="note">Both apps show a 30 cm rotating chrome gem at a nominal 1.25 m with studio HDR, back-face culling, ruler and panels. The renderers, placement, UI and composition paths differ. Select an image to enlarge it.</p>
+<section id="pacing"><h2>Frame pacing</h2>
+<p class="brief" id="spikes"></p><p>One separate 3,600-interval trace per app. Kotlin measures the spacing of ECS updates. Rust measures the spacing of completed OpenXR submissions. The two traces describe different events, so neither establishes a displayed FPS advantage.</p>
+<div class="controls"><div class="legend"><span class="dot k">Kotlin ECS</span><span class="dot r">Rust xrEndFrame</span></div><div id="filters"><button aria-pressed="true">Both</button> <button aria-pressed="false">Kotlin</button> <button aria-pressed="false">Rust</button></div></div>
+<div class="canvas"><canvas id="plot" aria-label="Intervals in milliseconds ordered by sample number"></canvas></div>
+<div id="hover">Move over the plot to inspect an interval. Dashed lines mark 16.67 and 25 ms.</div>
+<div class="scroll"><table><thead><tr><th>Event</th><th>Rate</th><th>P50</th><th>P95</th><th>P99</th><th>Max</th><th>Over 25 ms</th></tr></thead><tbody id="pace"></tbody></table></div>
+<p class="note">Times are in milliseconds. Percentiles use nearest rank. The SDK delta row is a second clock for the same Kotlin trace. Intervals above 25 ms flag uneven pacing. The counts cannot establish missed display frames.</p>
+</section>
+@@HISTORY@@
+<section><h2>Resource use and launch</h2>
+<p>Four process launches per app in two balanced blocks. Values show medians with the lowest and highest run underneath. Change is relative to Kotlin.</p>
+<div class="scroll"><table><thead><tr><th>Measurement</th><th class="k">Kotlin</th><th class="r">Rust</th><th>Change</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p class="note">App memory is Android proportional set size (PSS) after each run. Activity launch is Android’s TotalTime on a process restart with warm system caches. Neither metric includes a direct measure of the time to the first interactive stereo frame.</p>
+</section>
+<section id="cpu-cost"><h2>Where the CPU time went</h2><p>Each 100% represents one fully used guest core. The combined row totals five processes inside each run before taking the median. Shared services can do unrelated work.</p>
+<div class="scroll"><table><thead><tr><th>Process</th><th class="k">Kotlin</th><th class="r">Rust</th><th>Change</th></tr></thead><tbody id="cpu"></tbody></table></div>
+<p class="note">Kotlin delegates scene rendering to the spatial runtime. Rust records Vulkan commands in its own process. App-only percentages omit that division of labor. Whole-guest busy time uses all six cores as the denominator and includes system overhead.</p></section>
+<section id="all-runs"><h2>Individual runs</h2><p>After Android reported launch, each app had seven seconds to settle, followed by a 20-second PICO CLI capture. CPU snapshots bracket the profiler process. The timing traces above were collected separately.</p>
+<div class="scroll"><table><thead><tr><th>Run</th><th>Launch</th><th>App PSS</th><th>App CPU</th><th>Spatial CPU</th><th>Combined CPU</th><th>Guest busy</th></tr></thead><tbody id="runs"></tbody></table></div></section>
+<details open><summary>How to read these results</summary><ul>
+<li>These are full application comparisons on one virtual device. The numbers do not isolate language overhead or predict headset performance. Short runs and host scheduling affect the tails.</li>
+<li>The Kotlin release variant was built from unmodified commit 1e836ec with installed compile SDK 36 and target SDK 35. The Rust @@VERSION@@ debug APK contains an optimized release library. Both APKs use local debug signing. The Kotlin pacing build alone adds a timestamp buffer and a separate package ID.</li>
+<li>CPU time comes from guest process user and kernel ticks, divided by elapsed uptime. The service set includes spatial runtime, OpenXR runtime, XR extension and room provider. App PSS excludes these processes. Shared service memory is retained across runs, so it is not charged to either app.</li>
+<li id="cli"></li>
+<li>The Kotlin probe warms up for 5 seconds, then stores timestamps without exporting until sampling ends. Rust turns on passthrough, resets capture and discards 120 more intervals. Snapshots of the first pair were taken after sampling. The emulator camera stayed fixed.</li>
+</ul></details>
+<footer>PICO Emulator 6.3.1 · Guest build 6.3.2 · Android API 36 · <a href="https://github.com/coldrazer/PicoSpace-Rust/tree/main/benchmarks/v@@VERSION@@">Raw data · v@@VERSION@@ ↗</a></footer>
+</main><dialog id="zoom"><img alt="Expanded emulator capture"></dialog>
+<script>
+const data=@@DATA@@;
+const $=id=>document.getElementById(id),fmt=(n,d=1)=>Number(n).toFixed(d);
+const m=data.metrics,pk=data.device.apps;
+const row=columns=>'<tr>'+columns.map(c=>'<td>'+c+'</td>').join('')+'</tr>';
+const delta=(n,d=1)=> (n<0?'−':n>0?'+':'')+fmt(Math.abs(n),d)+'%';
+const ak=pk.K.bytes/1048576,ar=pk.R.bytes/1048576;
+$('intro').textContent='Kotlin updated its scene about 60 times per second. Rust submitted about 60 frames per second. The native build used less memory and less combined CPU time. See the frame traces for the slowest intervals.';
+$('spikes').textContent='Of 3,600 intervals per app, '+data.pacing[0].over_25_ms+' Kotlin and '+data.pacing[2].over_25_ms+' Rust intervals exceeded 25 ms. The longest intervals were '+fmt(data.pacing[0].max_ms,2)+' ms and '+fmt(data.pacing[2].max_ms,2)+' ms respectively.';
+function card(label,x,y,unit){
+ return '<article><div class="kicker">'+label+'</div><div class="value">'+delta(100*(y/x-1))+'</div><div class="track"><i style="width:'+Math.min(100,100*y/x)+'%"></i></div><span class="k">Kotlin '+fmt(x)+unit+'</span> <span class="r">Rust '+fmt(y)+unit+'</span></article>';
+}
+$('cards').innerHTML=card('APK size',ak,ar,' MiB')+card('App memory',m.app_pss_mib.kotlin,m.app_pss_mib.rust,' MiB')+card('Combined CPU',m.combined_cpu.kotlin,m.combined_cpu.rust,'%');
+function metric(key,title,unit,places=1){
+ const t=m[key];
+ const value=(n,lo,hi,cl)=>'<b class="'+cl+'">'+fmt(n,places)+unit+'</b><small>'+fmt(lo,places)+'–'+fmt(hi,places)+'</small>';
+ return row([title,value(t.kotlin,t.k_min,t.k_max,'k'),value(t.rust,t.r_min,t.r_max,'r'),t.change_pct==null||Math.abs(t.kotlin)<.1?'—':delta(t.change_pct)]);
+}
+$('metrics').innerHTML=row(['APK file',fmt(ak,2)+' MiB',fmt(ar,2)+' MiB',delta((ar/ak-1)*100)])+
+ metric('app_pss_mib','App memory',' MiB')+metric('activity_ms','Activity launch',' ms')+
+ metric('combined_cpu','Combined CPU','%')+metric('guest_busy_pct','Whole guest busy','%');
+$('cpu').innerHTML=['App process','Spatial runtime','OpenXR runtime','XR extension','Room provider','Combined'].map((title,i)=>metric(['app','spatial','openxr','ext','room','combined'][i]+'_cpu',title,'%',2)).join('');
+$('runs').innerHTML=data.runs.map(r=>row([r.run+' &nbsp; '+(r.app==='K'?'<b class="k">Kotlin</b>':'<b class="r">Rust</b>'),r.activity_ms+' ms',fmt(r.app_pss_mib)+' MiB',...['app_cpu','spatial_cpu','combined_cpu','guest_busy_pct'].map(k=>fmt(r[k])+'%')])).join('');
+$('pace').innerHTML=data.pacing.map((r,i)=>row(['<b class="'+(i===2?'r':'k')+'">'+r.source+'</b>',fmt(r.hz,2)+' Hz',...['median_ms','p95_ms','p99_ms','max_ms'].map(k=>fmt(r[k],2)),r.over_25_ms])).join('');
+$('cli').textContent='PICO CLI 1.0.0 provided no app FPS samples. The median runtime counter was '+fmt(m.runtime_counter.kotlin)+' for Kotlin and '+fmt(m.runtime_counter.rust)+' for Rust. The counter can exceed the 60 Hz display rate. The profiler flagged FAIL (SPR) against a 90 FPS threshold. Raw runtime counters and GPU fields come from different processes and are excluded from the pacing comparison.';
+const canvas=$('plot'),ctx=canvas.getContext('2d'),buttons=Array.from($('filters').children);
+let mode=0;
+const left=52,right=15;
+function draw(mark=-1){
+ const dpr=window.devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
+ canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);
+ const scale=Math.max(40,Math.ceil(Math.max(...data.traces.flat())/10)*10);
+ const x=i=>left+i*(w-left-right)/3599, y=v=>h-29-v*(h-45)/scale;
+ function line(x1,y1,x2,y2,color){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+ ctx.font='12px system-ui';ctx.fillStyle='#465d6c';ctx.textAlign='right';
+ for(let t of [0,10,16.67,25,32,scale]){
+   const guide=t===25||t===16.67;
+   ctx.setLineDash(guide?[4,4]:[]);line(left,y(t),w-right,y(t),guide?'#94a6b2':'#e4ebef');
+   ctx.fillText(t+(t===scale?' ms':''),left-8,y(t)+4);
+ }
+ ctx.setLineDash([]);ctx.textAlign='center';
+ for(let j=0;j<=4;j++)ctx.fillText(String(j?j*900:1),x(j*899.75),h-7);
+ for(let n=0;n<2;n++){
+   if(mode && mode!==n+1)continue;
+   const color=['#2359b9','#00796c'][n],v=data.traces[n];
+   ctx.strokeStyle=color;ctx.fillStyle=color;ctx.globalAlpha=mode ? .9 : .69;
+   ctx.beginPath();v.forEach((t,i)=>ctx.lineTo(x(i),y(t)));ctx.stroke();ctx.globalAlpha=1;
+   v.forEach((t,i)=>{if(t>25||mark===i){ctx.beginPath();ctx.arc(x(i),y(t),3.6,0,7);ctx.fill()}});
+ }
+ if(mark>=0)line(x(mark),y(scale),x(mark),y(0),'#4a606d');
+}
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;buttons.forEach((a,j)=>a.setAttribute('aria-pressed',i===j));draw()});
+const hint=$('hover').textContent;
+canvas.onpointermove=e=>{
+ const n=Math.max(0,Math.min(3599,Math.round((e.offsetX-left)*3599/(canvas.clientWidth-left-right))));
+ draw(n);$('hover').textContent='Interval '+(n+1)+'  ·  Kotlin '+fmt(data.traces[0][n],3)+' ms  ·  Rust '+fmt(data.traces[1][n],3)+' ms  ·  Separate runs';
+};
+canvas.onpointerleave=()=>{draw();$('hover').textContent=hint};
+document.querySelectorAll('figure img').forEach(im=>{
+ im.onclick=()=>{$('zoom').children[0].src=im.src;$('zoom').showModal()};
+ im.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();im.click()}};
+});
+$('zoom').onclick=()=>$('zoom').close();
+window.addEventListener('resize',()=>draw());draw();
+</script></html>

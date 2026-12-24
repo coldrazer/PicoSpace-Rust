@@ -1,0 +1,10 @@
+// Use the installed platform. The upstream target and min SDK stay at 35.
+allprojects {
+    plugins.withId('com.android.application') {
+        androidComponents.finalizeDsl { dsl ->
+            dsl.compileSdk = 36
+            dsl.buildToolsVersion = "36.0.0"
+            dsl.buildTypes.release.signingConfig = dsl.signingConfigs.debug
+        }
+    }
+}

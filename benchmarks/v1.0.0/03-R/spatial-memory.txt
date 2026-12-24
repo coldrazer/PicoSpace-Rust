@@ -1,0 +1,59 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 4144107 Realtime: 4144107
+
+** MEMINFO in pid 1777 [com.pico.spatial.runtime] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    63904    63816        0   108524    67816   292144   246588    38864
+  Dalvik Heap      845      636        0        0     8548     2624     1968      656
+ Dalvik Other     1132     1068        0      148     2072                           
+        Stack     2008     2008        0      712     2020                           
+       Ashmem   238896   238196        0        0   240420                           
+    Other dev       18        0       16        0      308                           
+     .so mmap     2029      124      172      328    48152                           
+    .jar mmap     1328        0        0        0    38628                           
+    .apk mmap    59285      112    49264     4244   108312                           
+    .ttf mmap    14797        0    14740        0    15056                           
+    .dex mmap       83        0        0        0     1068                           
+    .oat mmap      291        0        0        0     9800                           
+    .art mmap      819      220        0        0    22412                           
+   Other mmap     1394        4     1372        0     2220                           
+      Unknown    41896    41496      132    99640    52644                           
+        TOTAL   642321   347680    65696   213596   619476   294768   248556    39520
+ 
+** GPUMEM mapped include Gfx dev, Pss/Rss Total = others items(exclude Gfx dev) + GPUMEM mapped **
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:      856                          30960
+         Native Heap:    63816                          67816
+                Code:    64412                         221104
+               Stack:     2008                           2020
+            Graphics:        0                              0
+       Private Other:   282284
+              System:   228945
+             Unknown:                                  297576
+ 
+           TOTAL PSS:   642321            TOTAL RSS:   619476       TOTAL SWAP PSS:   213596
+ 
+** GPUMEM mapped include Gfx dev, Graphics = EGL mtrack + GL mtrack + GPUMEM mapped **
+ 
+ Objects
+               Views:        0         ViewRootImpl:        0
+         AppContexts:        6           Activities:        0
+              Assets:       19        AssetManagers:        0
+       Local Binders:       20        Proxy Binders:       67
+       Parcel memory:       25         Parcel count:      106
+    Death Recipients:        5             WebViews:        0
+ 
+ Native Allocations
+                         Count                       Total(kB)
+                        ------                         ------
+    Other (malloced):      278                             25
+ Other (nonmalloced):       82                             61
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
