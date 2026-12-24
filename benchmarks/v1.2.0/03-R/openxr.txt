@@ -1,0 +1,18 @@
+--------- beginning of main
+12-24 13:24:13.983  5306  5321 I SpatialBench: spatial_bench_native::app: Spatial Bench Native starting
+12-24 13:24:14.047  5306  5321 I SpatialBench: spatial_bench_native::app: OpenXR Vulkan1=true Vulkan2=true Android=true
+12-24 13:24:14.075  5306  5321 I SpatialBench: spatial_bench_native::app: runtime InstanceProperties { runtime_version: 0.1.0, runtime_name: "Pico XRRuntime()" } system SystemProperties { system_id: SystemId(1), vendor_id: 42, system_name: "swan_oversea", graphics_properties: SystemGraphicsProperties { max_swapchain_image_height: 16384, max_swapchain_image_width: 16384, max_layer_count: 16 }, tracking_properties: SystemTrackingProperties { orientation_tracking: true, position_tracking: true } }
+12-24 13:24:14.075  5306  5321 I SpatialBench: spatial_bench_native::gpu: XR graphics requirements Requirements { min_api_version_supported: 1.0.0, max_api_version_supported: 1023.1023.1023 }
+12-24 13:24:14.078  5306  5321 I SpatialBench: spatial_bench_native::gpu: GPU "Apple M5 Ultra" Vulkan 1.2 timestamp_bits=64 ns_per_tick=1
+12-24 13:24:14.085  5306  5321 I SpatialBench: spatial_bench_native::app: Stereo 1920x1920 per eye R8G8B8A8_SRGB blend=OPAQUE
+12-24 13:24:14.107  5306  5321 I SpatialBench: spatial_bench_native::platform: Requested Android display priority -4
+12-24 13:24:14.107  5306  5321 I SpatialBench: spatial_bench_native::app: Session IDLE
+12-24 13:24:14.107  5306  5321 I SpatialBench: spatial_bench_native::app: Session READY
+12-24 13:24:14.108  5306  5321 I SpatialBench: spatial_bench_native::app: Session SYNCHRONIZED
+12-24 13:24:14.108  5306  5321 I SpatialBench: spatial_bench_native::app: Session VISIBLE
+12-24 13:24:14.122  5306  5321 I SpatialBench: spatial_bench_native::app: STEREO frames=1 flags=ViewStateFlags(15) left=Posef { orientation: Quaternionf { x: -0.021813478, y: -0.0113420235, z: -0.0002474838, w: 0.9996977 }, position: Vector3f { x: -0.081532545, y: 0.026999913, z: 0.17784737 } } right=Posef { orientation: Quaternionf { x: -0.021813478, y: -0.0113420235, z: -0.0002474838, w: 0.9996977 }, position: Vector3f { x: -0.017549016, y: 0.026999913, z: 0.1792994 } }
+12-24 13:24:14.449  5306  5321 I SpatialBench: spatial_bench_native::app: Session FOCUSED
+12-24 13:24:16.099  5306  5321 I SpatialBench: spatial_bench_native::bench: ACTION Mixed Gem Chrome 1.25m x1.00 instances=1 cull=Back ibl=true mixed=true
+12-24 13:24:16.112  5306  5321 I SpatialBench: spatial_bench_native::app: Passthrough created
+12-24 13:24:16.465  5306  5321 I SpatialBench: spatial_bench_native::metrics: Warmup complete; sampling 10800 consecutive frame intervals
+12-24 13:24:19.116  5306  5321 I SpatialBench: spatial_bench_native::app: STEREO frames=301 flags=ViewStateFlags(15) left=Posef { orientation: Quaternionf { x: -0.021813478, y: -0.0113420235, z: -0.0002474838, w: 0.9996977 }, position: Vector3f { x: -0.081532545, y: 0.026999913, z: 0.17784737 } } right=Posef { orientation: Quaternionf { x: -0.021813478, y: -0.0113420235, z: -0.0002474838, w: 0.9996977 }, position: Vector3f { x: -0.017549016, y: 0.026999913, z: 0.1792994 } }

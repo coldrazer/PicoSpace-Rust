@@ -1,0 +1,28 @@
+{
+  "serial": "emulator-5554",
+  "os": "6.3.2",
+  "model": "swan_oversea_arm64",
+  "api": "36",
+  "abi": "arm64-v8a",
+  "tick_hz": 100,
+  "cores": 6,
+  "pico_cli": "pico-cli/1.0.0 (public) darwin-arm64 node-v24.24.0",
+  "services": {
+    "spatial": "com.pico.spatial.runtime",
+    "openxr": "com.pico.xr.openxr_runtime",
+    "ext": "com.pico.xr.runtime.ext",
+    "room": "com.pxr.scenarioprovider"
+  },
+  "apps": {
+    "K": {
+      "pkg": "com.picospatialbench.app",
+      "sha256": "f263f3828d39aba2ff11e5c0fbbb2458ba4c38022c3db465aaab5ca659a10b90",
+      "bytes": 27263135
+    },
+    "R": {
+      "pkg": "com.picospatialbench.nativebench",
+      "sha256": "67c21b48bf986362ab5dd456a958d57385d8d21b5d2376f99104cb0149fb1c77",
+      "bytes": 7286204
+    }
+  }
+}

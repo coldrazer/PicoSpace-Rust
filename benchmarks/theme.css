@@ -38,3 +38,27 @@ nav {flex-wrap:wrap}
 .controls a:hover,footer a:hover {text-decoration:underline}
 section:target {scroll-margin-top:16px}
 @media(max-width:780px){article .r{text-align:right}nav{gap:10px}.controls a{font-size:13px}}
+.chapters {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0 10px}
+.chapters a {background:#020a14;border-radius:14px;overflow:hidden;text-decoration:none;color:#c9f8f7}
+.chapters img {display:block;width:100%;aspect-ratio:3/2}
+.chapters span {display:block;padding:10px 16px 15px;font-size:15px;font-weight:600}
+.chapters span::after {content:"↓";float:right;color:#68e8db}
+.chapters a:is(:hover,:focus-visible) {outline:3px solid var(--teal);outline-offset:2px}
+@media(max-width:740px){.chapters{grid-template-columns:1fr 1fr;gap:10px}.chapters span{padding:8px 10px 12px;font-size:13px}}
+.keys{display:flex;gap:10px 20px;flex-wrap:wrap;margin:18px 0;font-size:14px;font-weight:550}
+.keys span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:2px}
+.keys span:nth-child(1):before,.segments i:nth-child(1){background:#3158b3}
+.keys span:nth-child(2):before,.segments i:nth-child(2){background:#8f65cf}
+.keys span:nth-child(3):before,.segments i:nth-child(3){background:#00796c}
+.keys span:nth-child(4):before,.segments i:nth-child(4){background:#e59537}
+.keys span:nth-child(5):before,.segments i:nth-child(5){background:#98acbb}
+details.slow{border:none;border-top:1px solid #e5ecef;padding:0;box-shadow:none;border-radius:0;margin:0}
+.slow summary{display:grid;grid-template-columns:16px 125px 1fr 82px;align-items:center;gap:10px;padding:11px 0;font-size:14px;font-weight:540}
+.slow summary:before{content:"+";color:var(--teal);font-weight:800}
+.slow[open] summary:before{content:"−"}
+.slow summary::-webkit-details-marker{display:none}
+.slow summary strong{text-align:right}
+.slow summary:hover{color:var(--teal)}
+.segments{height:16px;display:flex;overflow:hidden;border-radius:4px;background:#f2f6fa}
+.slow p{font-size:14px;padding:0 0 14px 26px}
+@media(max-width:640px){.slow summary{grid-template-columns:12px 1fr 80px;gap:5px}.segments{grid-column:2/4;grid-row:2}.slow p{padding-left:17px}}

@@ -24,18 +24,29 @@ for code, file in [("K", "kotlin.apk"), ("R", "rust.apk")]:
 with open(root / "runs.csv") as f:
     captures = list(csv.DictReader(f))
 assert "".join(r["app"] for r in captures) == "KRRKKRRK"
+extended = root.name not in {"v1.0.0", "v1.1.0"}
+seconds = 45 if extended else 20
+count = 10800 if extended else 3600
 poses = set()
 for i, row in enumerate(captures, 1):
     code = row["app"]
     folder = root / f"{i:02}-{code}"
     meta = json.loads((folder / "pico.json").read_text())
     assert meta["metadata"]["package"] == device["apps"][code]["pkg"]
-    assert meta["metadata"]["durationSeconds"] == 20
-    assert len(meta["rawData"]) >= 17
+    assert meta["metadata"]["durationSeconds"] == seconds
+    assert len(meta["rawData"]) >= seconds - 3
     assert all(d["appFps"] is None for d in meta["rawData"])
     assert (
         meta["diagnosis"]["result"] == "FAIL" and meta["diagnosis"]["category"] == "SPR"
     )
+    if extended:
+        xr_rows = (folder / "xr.txt").read_text().splitlines()
+        assert len(xr_rows) == int(row["xr_samples"]) >= 35
+        for key in ("FrmCpu", "FrmGpu", "FrmTime", "MTP"):
+            vals = [
+                float(line.split(key + "=", 1)[1].split("ms", 1)[0]) for line in xr_rows
+            ]
+            assert abs(sum(vals) / len(vals) - float(row[key])) < 0.000051
     launch = (folder / "launch.txt").read_text()
     assert (
         "LaunchState: COLD" in launch and "TotalTime: " + row["activity_ms"] in launch
@@ -43,7 +54,7 @@ for i, row in enumerate(captures, 1):
     snap = json.loads((folder / "cpu.json").read_text())
     a, b = snap["start"], snap["end"]
     elapsed = b["up"] - a["up"]
-    assert abs(elapsed - 20) < 1
+    assert abs(elapsed - seconds) < 1
     total = 0
     for proc, pid in snap["pids"].items():
         used = (b[proc] - a[proc]) * 100 / (elapsed * device["tick_hz"])
@@ -68,11 +79,26 @@ for i, row in enumerate(captures, 1):
 poses.update(
     re.findall("flags=ViewStateFlags.*", (root / "timing/rust.txt").read_text())
 )
+if extended:
+    poses.update(
+        re.findall("flags=ViewStateFlags.*", (root / "repeat/rust.txt").read_text())
+    )
+    for folder in ("timing", "repeat"):
+        text = (root / folder / "rust.txt").read_text()
+        for marker in (
+            "CSV_READY samples=10800",
+            "Passthrough created",
+            "ACTION Clear Gem Chrome",
+            "Session FOCUSED",
+        ):
+            assert marker in text, (folder, marker)
 assert len(poses) == 1
-for key in ("rust", "kotlin"):
-    with open(root / "timing" / f"{key}.csv") as f:
+
+
+def check_trace(folder, key):
+    with open(root / folder / f"{key}.csv") as f:
         samples = list(csv.DictReader(f))
-    assert [int(r["interval"]) for r in samples] == list(range(1, 3601))
+    assert [int(r["interval"]) for r in samples] == list(range(1, count + 1))
     ms = sum(
         float(r["callback_ms" if key == "kotlin" else "submit_interval_ms"])
         for r in samples
@@ -80,12 +106,33 @@ for key in ("rust", "kotlin"):
     print(key, "elapsed milliseconds", round(ms, 3))
     if key == "kotlin":
         assert abs(ms - sum(float(r["sdk_delta_ms"]) for r in samples)) < 1
+
+
+for key in ("rust", "kotlin"):
+    check_trace("timing", key)
+    if extended:
+        check_trace("repeat", key)
 if (root / "repeat/rust.csv").is_file():
     with open(root / "repeat/rust.csv") as f:
         repeat = list(csv.DictReader(f))
-    assert [int(r["interval"]) for r in repeat] == list(range(1, 3601))
+    assert [int(r["interval"]) for r in repeat] == list(range(1, count + 1))
     assert "Passthrough created" in (root / "repeat/rust.txt").read_text()
 for trace in root.glob("*/rust.csv"):
+    if extended:
+        with trace.open() as f:
+            for row in csv.DictReader(f):
+                assert row["collect_in_draw"] in ("0", "1")
+                parts = [
+                    float(row[k + "_ms"])
+                    for k in ("prepare", "acquire", "draw", "finish")
+                ]
+                assert min(parts) >= 0
+                assert abs(sum(parts) - float(row["after_wait_ms"])) < 0.00001
+                assert (
+                    0
+                    <= float(row["wait_ms"]) + float(row["retire_ms"]) + sum(parts)
+                    <= float(row["submit_interval_ms"]) + 0.00001
+                )
     with trace.open() as f:
         gpu = [
             float(r["prior_image_gpu_ms"])

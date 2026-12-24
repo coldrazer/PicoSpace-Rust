@@ -128,7 +128,7 @@ def run(n, code, hz):
                 "--package",
                 pkg,
                 "--duration",
-                "20",
+                "45",
                 "--save",
                 "-o",
                 str((folder / "pico.json").resolve()),
@@ -152,7 +152,7 @@ def run(n, code, hz):
         and t0["epoch"] + 1 < float(l.split()[0]) <= t1["epoch"]
     ]
     (folder / "xr.txt").write_text("\n".join(data) + "\n")
-    assert len(data) >= 14, len(data)
+    assert len(data) >= 35, len(data)
     duration = t1["up"] - t0["up"]
     row = {
         "run": n,
@@ -167,7 +167,9 @@ def run(n, code, hz):
     row["guest_busy_pct"] = round(100 * (1 - (diff[3] + diff[4]) / sum(diff)), 3)
     for key in ["FrmCpu", "FrmGpu", "FrmTime", "MTP"]:
         row[key] = round(
-            statistics.mean(float(re.search(key + r"=([\d.]+)ms", l)[1]) for l in data),
+            statistics.mean(
+                float(re.search(key + r"=(-?\d+(?:\.\d+)?)ms", l)[1]) for l in data
+            ),
             4,
         )
     profiler = json.loads((folder / "pico.json").read_text())

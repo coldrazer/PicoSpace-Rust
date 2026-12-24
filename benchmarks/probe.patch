@@ -1,13 +1,13 @@
 diff -ur original/app/src/main/java/com/picospatialbench/app/scene/FramePacingSystem.kt probe/app/src/main/java/com/picospatialbench/app/scene/FramePacingSystem.kt
 --- original/app/src/main/java/com/picospatialbench/app/scene/FramePacingSystem.kt	2026-12-23 06:36:12
 +++ probe/app/src/main/java/com/picospatialbench/app/scene/FramePacingSystem.kt	2026-12-24 12:26:36
-@@ -65,7 +65,32 @@
+@@ -65,7 +65,33 @@
   * 2. Smoothly interpolates specimen distance, scale, and rotation at full refresh rate.
   */
  class FramePacingSystem : System() {
 +    // Timing-only companion build. No log or file I/O inside the sample window.
-+    private val stamps = LongArray(3601)
-+    private val sdk = FloatArray(3601)
++    private val stamps = LongArray(10801)
++    private val sdk = FloatArray(10801)
 +    private var startNs = 0L
 +    private var index = 0
 +
@@ -24,6 +24,7 @@ diff -ur original/app/src/main/java/com/picospatialbench/app/scene/FramePacingSy
 +                            "$i,${(stamps[i]-stamps[i-1])/1e6},${sdk[i]*1000.0}"
 +                        }
 +                        text.chunked(2000).forEachIndexed { n, part ->
++                            if (n % 10 == 0) Thread.sleep(20)
 +                            android.util.Log.i("BenchProbe", "part=$n ${part.replace('\n',';')}")
 +                        }
 +                        android.util.Log.i("BenchProbe", "DONE")

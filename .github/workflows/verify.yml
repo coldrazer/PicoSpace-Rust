@@ -18,3 +18,12 @@ jobs:
         run: |
           python3 verify.py --input v1.0.0
           python3 verify.py --input v1.1.0
+          python3 verify.py --input v1.2.0
+      - name: Check published charts and reports against archived CSVs
+        working-directory: benchmarks
+        run: |
+          for version in v1.0.0 v1.1.0 v1.2.0; do
+            python3 report.py --site --input "$version"
+          done
+          python3 chart.py
+          git diff --exit-code --stat -- ../docs .
