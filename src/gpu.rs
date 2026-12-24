@@ -158,6 +158,9 @@ pub struct Renderer<'a> {
     commands: Vec<vk::CommandBuffer>,
     fences: Vec<vk::Fence>,
     timestamps: vk::QueryPool,
+    pending: Vec<bool>,
+    previous: Option<usize>,
+    completed: Vec<Option<f64>>,
     recorded: Vec<Option<usize>>,
     frames: Vec<Buffer<'a>>,
     uploaded: Vec<Option<u64>>,
@@ -246,6 +249,9 @@ impl<'a> Renderer<'a> {
             commands: vec![],
             fences: vec![],
             timestamps: vk::QueryPool::null(),
+            pending: vec![false; images.len()],
+            previous: None,
+            completed: vec![None; images.len()],
             recorded: vec![None; images.len()],
             uploaded: vec![None; images.len()],
             encode: matches!(
@@ -483,8 +489,57 @@ impl<'a> Renderer<'a> {
         Ok(())
     }
 
-    /// Submit to the same queue as OpenXR. Read timestamps only on reuse of
-    /// this image, after its fence signals, without stalling the queue every frame.
+    // Retire the preceding submission in the slack after xrEndFrame. Never
+    // wait for the just-submitted frame here. A busy fence falls back to draw
+    // on actual image reuse, including on a single-image runtime.
+    pub fn retire_previous(&mut self, current: usize) -> Result<()> {
+        if let Some(old) = self.previous.replace(current) {
+            if old != current && self.pending[old] {
+                self.collect(old, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn collect(&mut self, index: usize, blocking: bool) -> Result<()> {
+        let d = &self.gpu.device;
+        let fence = self.fences[index];
+        let q = (index * 2) as u32;
+        let timed = self.timestamps != vk::QueryPool::null();
+        let mut gpu_ms = None;
+        unsafe {
+            if blocking {
+                d.wait_for_fences(&[fence], true, u64::MAX)?;
+            } else if !d.get_fence_status(fence)? {
+                return Ok(());
+            }
+            if timed {
+                // The emulator's transfer path returned corrupt timestamps.
+                // Read completed queries directly once the image fence signals.
+                let mut ticks = [0_u64; 2];
+                d.get_query_pool_results(
+                    self.timestamps,
+                    q,
+                    &mut ticks,
+                    vk::QueryResultFlags::TYPE_64,
+                )?;
+                let mask = u64::MAX >> (64 - self.gpu.stamp_bits);
+                let elapsed = ticks[1].wrapping_sub(ticks[0]) & mask;
+                if elapsed > 0 {
+                    gpu_ms = Some(elapsed as f64 * self.gpu.stamp_ns as f64 / 1e6);
+                }
+            }
+            d.reset_fences(&[fence])?;
+        }
+        self.completed[index] = gpu_ms;
+        self.pending[index] = false;
+        Ok(())
+    }
+
+    pub fn needs_collection(&self, index: usize) -> bool {
+        self.pending[index]
+    }
+
     pub fn draw(
         &mut self,
         index: usize,
@@ -497,29 +552,12 @@ impl<'a> Renderer<'a> {
         let fence = self.fences[index];
         let q = (index * 2) as u32;
         let timed = self.timestamps != vk::QueryPool::null();
-        let mut gpu_ms = None;
+        if self.pending[index] {
+            self.collect(index, true)?;
+        }
+        let gpu_ms = self.completed[index].take();
         unsafe {
             let frame = &mut self.frames[index];
-            if self.recorded[index].is_some() {
-                d.wait_for_fences(&[fence], true, u64::MAX)?;
-                if timed {
-                    // The emulator's transfer path returned corrupt timestamps.
-                    // Read completed queries directly once the image fence signals.
-                    let mut ticks = [0_u64; 2];
-                    d.get_query_pool_results(
-                        self.timestamps,
-                        q,
-                        &mut ticks,
-                        vk::QueryResultFlags::TYPE_64,
-                    )?;
-                    let mask = u64::MAX >> (64 - self.gpu.stamp_bits);
-                    let elapsed = ticks[1].wrapping_sub(ticks[0]) & mask;
-                    if elapsed > 0 {
-                        gpu_ms = Some(elapsed as f64 * self.gpu.stamp_ns as f64 / 1e6);
-                    }
-                }
-                d.reset_fences(&[fence])?;
-            }
             if self.uploaded[index] != Some(ui.revision) {
                 self.panels[index].write(bytes(&ui.vertices))?;
                 self.uploaded[index] = Some(ui.revision);
@@ -623,6 +661,7 @@ impl<'a> Renderer<'a> {
                 fence,
             )?;
         }
+        self.pending[index] = true;
         Ok(gpu_ms)
     }
 }

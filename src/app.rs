@@ -163,6 +163,8 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
     let mut metrics = Metrics::new(app.internal_data_path());
     let mut previous = None;
     let mut count = 0_u64;
+    crate::platform::display_priority(app);
+    let mut retire_ms = 0.;
     let mut check_access = true;
     loop {
         let mut destroyed = false;
@@ -231,6 +233,7 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
             info!("Hand tracking access changed. Recreating the OpenXR instance.");
             return Ok(true);
         }
+        let before_wait = Instant::now();
         let state = waiter.wait()?;
         let after_wait = Instant::now();
         stream.begin()?;
@@ -363,11 +366,14 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
         if refresh {
             ui.compose(&bench, &hud);
         }
+        let prepared = Instant::now();
         let index = swapchain.acquire_image()? as usize;
         swapchain.wait_image(xr::Duration::INFINITE)?;
         let start = Instant::now();
+        let fallback = renderer.needs_collection(index);
         let draw = renderer.draw(index, &eyes, &bench, &ui);
-        let draw_ms = start.elapsed().as_secs_f64() * 1000.;
+        let drawn = Instant::now();
+        let draw_ms = (drawn - start).as_secs_f64() * 1000.;
         swapchain.release_image()?;
         let gpu_ms = draw.context("Drawing eyes")?;
         let views = [0, 1].map(|i| {
@@ -407,7 +413,21 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
             let elapsed = (now - after_wait).as_secs_f64() * 1000.;
             let period = state.predicted_display_period.as_nanos();
             if hud.sweep.is_none() {
-                metrics.submit(now, elapsed, draw_ms, gpu_ms, period);
+                metrics.submit(
+                    now,
+                    elapsed,
+                    draw_ms,
+                    gpu_ms,
+                    period,
+                    crate::metrics::Phases {
+                        retire: retire_ms,
+                        fallback,
+                        wait: (after_wait - before_wait).as_secs_f64() * 1000.,
+                        prepare: (prepared - after_wait).as_secs_f64() * 1000.,
+                        acquire: (start - prepared).as_secs_f64() * 1000.,
+                        finish: (now - drawn).as_secs_f64() * 1000.,
+                    },
+                );
                 hud.capture = metrics.progress();
             }
             if let Some(next) = hud.frame(now, elapsed, draw_ms, gpu_ms, period as f64 / 1e6) {
@@ -436,6 +456,9 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                 }
             }
         }
+        let retire = Instant::now();
+        renderer.retire_previous(index)?;
+        retire_ms = retire.elapsed().as_secs_f64() * 1000.;
         if count.is_multiple_of(300) {
             info!(
                 "STEREO frames={} flags={flags:?} left={:?} right={:?}",

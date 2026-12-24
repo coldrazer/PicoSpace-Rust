@@ -124,7 +124,7 @@ print(report)
 # Keep every sample, including one-frame spikes, in a vector plot. Use actual
 # elapsed time on the horizontal axis and mark each long interval separately.
 frames = read("frames.csv")
-if len(frames) != 3600:
+if len(frames) != 10800:
     raise ValueError("Incomplete frame capture")
 dt = [float(r["submit_interval_ms"]) for r in frames]
 budget = [float(r["predicted_period_ms"]) for r in frames]
@@ -159,7 +159,7 @@ long_count = sum(a > 1.5 * b for a, b in zip(dt, budget))
 label(
     1068,
     46,
-    f"{long_count} of 3,600 intervals above 1.5 display periods",
+    f"{long_count} of 10,800 intervals above 1.5 display periods",
     "end",
     18,
     "#ffac7d",

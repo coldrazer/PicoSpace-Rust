@@ -17,18 +17,18 @@ device shell am start -S -n "$pkg/android.app.NativeActivity" -a android.intent.
 sleep 2
 pid=$(device shell pidof "$pkg" | tr -d '\r')
 [ -n "$pid" ]
-echo "Sampling 3,600 intervals on $serial, PID $pid. Leave the emulator focused."
-pico-cli perf live run --device "$serial" --package "$pkg" --duration 60 --save -o "$out/pico-live.json" >"$out/profiler.log" 2>&1 &
+echo "Sampling 10,800 intervals on $serial, PID $pid. Leave the emulator focused."
+pico-cli perf live run --device "$serial" --package "$pkg" --duration 180 --save -o "$out/pico-live.json" >"$out/profiler.log" 2>&1 &
 profiler=$!
 i=0
-while [ "$i" -lt 60 ]; do
+while [ "$i" -lt 115 ]; do
     device logcat -d --pid="$pid" -s SpatialBench:I > "$out/session.txt"
-    if grep -q 'CSV_READY samples=3600' "$out/session.txt"; then break; fi
+    if grep -q 'CSV_READY samples=10800' "$out/session.txt"; then break; fi
     if grep -q ' E SpatialBench:' "$out/session.txt"; then tail "$out/session.txt"; exit 1; fi
     sleep 2
     i=$((i+1))
 done
-grep -q 'CSV_READY samples=3600' "$out/session.txt" || { echo "No complete capture. Check session.txt."; exit 1; }
+grep -q 'CSV_READY samples=10800' "$out/session.txt" || { echo "No complete capture. Check session.txt."; exit 1; }
 device exec-out run-as "$pkg" cat files/frames.csv > "$out/frames.csv"
 device shell dumpsys meminfo "$pkg" > "$out/memory.txt"
 device shell dumpsys display | grep -m 1 'DisplayDeviceInfo.*Built-in Screen' > "$out/display.txt"

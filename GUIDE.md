@@ -1,6 +1,6 @@
 # PicoSpace operator guide
 
-[Repository overview](README.md) · [Kotlin comparison protocol](benchmarks/README.md) · [Download v1.1.0](https://github.com/coldrazer/PicoSpace-Rust/releases/tag/v1.1.0)
+[Repository overview](README.md) · [Kotlin comparison protocol](benchmarks/README.md) · [Download v1.2.0](https://github.com/coldrazer/PicoSpace-Rust/releases/tag/v1.2.0)
 
 The Android launcher displays **Spatial Bench Native**. The OpenXR app owns an immersive session and composites an optional passthrough layer. It uses a local coordinate system and does not join the Spatial SDK shared stage.
 
@@ -67,7 +67,7 @@ Run the following commands sequentially from the project root. They require ADB,
 python3 scripts/report.py build/report
 ```
 
-1. The first script captures 3,600 consecutive intervals after 120 warmup intervals. It runs the PICO CLI live profiler and records memory and display information. The app times completed `xrEndFrame` calls. The Vulkan timestamp belongs to the previous use of the same swapchain image. A blank GPU value means the timing was unavailable.
+1. The first script captures 10,800 consecutive intervals after 120 warmup intervals. It runs the PICO CLI live profiler and records memory and display information. The app times completed `xrEndFrame` calls. The Vulkan timestamp belongs to the previous use of the same swapchain image. A blank GPU value means the timing was unavailable.
 2. The second script measures 27 scenes at 180 intervals each after 60 warmup intervals per case. It then measures a chrome torus at four loads with 90 warmup and 600 measured intervals per load. A separate 300-interval sample checks passthrough. An interrupted case restarts its warmup. While a run is active, only Stop and Reset are available.
 3. The final command validates case order and completeness and merges the data into `build/report/benchmark.md`. PICO CLI 1.0.0 can flag a 60 Hz run as FAIL (SPR) when its app FPS channel is unavailable. Read that result alongside the measured runtime FPS and predicted OpenXR period. The emulator does not establish physical headset thermals, GPU utilization, battery consumption or sustained frame rates.
 
@@ -95,10 +95,14 @@ done
 
 The OpenXR swapchain has one array layer per eye. Each image owns its command buffer, fence, panel buffer and mapped scene data. Two 128-byte camera blocks begin at byte offsets 0 and 256 in that data. Three indirect draw records follow at offsets 512, 528 and 544. They describe the background and ruler, instanced specimen, and overlay. The model draw uses one instance per object.
 
-The app waits for the image fence before changing its mapped data. The two descriptors per image bind the appropriate eye block. Changes to lighting, motion, mesh selection, view poses, load and UI geometry only change buffer contents. Switching the blend or culling pipeline triggers command recording on the next use of each image. Query results are read once the image fence has completed.
+After xrEndFrame returns, the renderer polls the preceding image’s fence. If ready, it reads the timestamps and resets the fence. It falls back to a blocking wait on reuse for any outstanding image. Mapped data stays untouched until completion. The two descriptors per image bind the appropriate eye block. Changes to lighting, motion, mesh selection, view poses, load and UI geometry only change buffer contents. Switching the blend or culling pipeline triggers command recording on the next use of each image. Query results are read once the image fence has completed.
 
 OpenXR and input polling run each frame. The HUD mesh refreshes every sixth rendered frame and immediately on interaction. Each image uploads a new mesh only when its revision changes. Timing samples still count every completed focused frame.
 
 ## Visual QA
 
 Use a centered view and right controller mode with the APK focused. Running `./scripts/check-controls.sh emulator-5554 build/report` exercises a virtual controller, captures the panels and saves a Kotlin example. The export replaces the emulator clipboard. For a host viewport offset, set `PICO_AIM_X` to the normalized horizontal ray coordinate. Use the logged pointer position to check alignment. The virtual UI center is x = 900.
+
+### Frame diagnostics in 1.2
+
+Android’s display-priority request applies to the native render loop. If the OS declines the request the app logs the exception and continues. No system or emulator settings change. After 120 warmup intervals the app records 10,800 consecutive submissions. The [stage definitions](benchmarks/README.md#reading-a-rust-interval) explain the CSV columns. The `collect_in_draw` flag lets you check whether a pending image still needed synchronization in the draw call.

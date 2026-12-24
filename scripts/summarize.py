@@ -11,8 +11,8 @@ from pathlib import Path
 folder, apk = map(Path, sys.argv[1:])
 with (folder / "frames.csv").open() as file:
     rows = list(csv.DictReader(file))
-if [int(r["interval"]) for r in rows] != list(range(1, 3601)):
-    raise ValueError("Expected 3,600 consecutive measured intervals")
+if [int(r["interval"]) for r in rows] != list(range(1, 10801)):
+    raise ValueError("Expected 10,800 consecutive measured intervals")
 
 
 def samples(key):
@@ -52,7 +52,7 @@ if not app and verdict.get("category") == "SPR":
         f"{1000 / statistics.mean(periods):.2f} Hz in the predicted OpenXR cadence. "
         "The flag alone cannot establish a rendering bottleneck."
     )
-report = f"""# PicoSpace Rust 1.1.0
+report = f"""# PicoSpace Rust 1.2.0
 
 ## PICO Emulator run
 
@@ -65,7 +65,12 @@ The OpenXR predicted display period averaged {statistics.mean(periods):.3f} ms. 
 |---|---:|---:|---:|---:|---:|
 {summary("Between completed xrEndFrame calls", intervals)}
 {summary("From xrWaitFrame return through xrEndFrame", samples("after_wait_ms"))}
+{summary("Prior image cleanup", samples("retire_ms"))}
+{summary("OpenXR wait", samples("wait_ms"))}
+{summary("Pose, input and UI preparation", samples("prepare_ms"))}
+{summary("Image acquisition and wait", samples("acquire_ms"))}
 {summary("Vulkan recording and submission", samples("draw_ms"))}
+{summary("Image release and end frame", samples("finish_ms"))}
 {summary("Vulkan timestamps across both eyes", gpu_samples)}
 
 ## PICO CLI live profiler
@@ -84,7 +89,7 @@ The app counts completed submissions. The runtime and physical display can prese
 
 The camera stayed centered while a chrome gem rotated at 1.25 m with the ruler, panels and studio lighting enabled. The app discarded the first 120 intervals after focus and restarted collection on invalid poses, skipped rendering or focus changes. It wrote the CSV after sampling. Percentiles use nearest rank. Long intervals indicate timing variation and cannot by themselves establish dropped display frames.
 
-Draw timing includes command recording, submission, query reads and any image fence wait. It measures elapsed wall time on the app thread. Vulkan query results ({len(gpu_samples):,} valid samples) cover the two eye passes on the emulated graphics queue. They are read on reuse of each swapchain image, so the GPU column refers to an earlier frame. These values measure neither compositor cost nor physical headset performance.
+Draw timing includes command recording, submission and any fallback image fence wait and query read. It measures elapsed wall time on the app thread. Vulkan query results ({len(gpu_samples):,} valid samples) cover the two eye passes on the emulated graphics queue. They are associated with the next reuse of each swapchain image, so the GPU column refers to an earlier frame. These values measure neither compositor cost nor physical headset performance.
 
 APK SHA-256 `{hashlib.sha256(apk.read_bytes()).hexdigest()}`
 

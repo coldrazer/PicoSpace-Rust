@@ -86,3 +86,22 @@ pub fn copy(app: &AndroidApp, snippet: &str) -> bool {
     })
     .is_some()
 }
+
+// android_main also performs all Vulkan queue submissions. Request the
+// platform's display priority once, leaving driver and runtime threads alone.
+pub fn display_priority(app: &AndroidApp) {
+    with_activity(app, |env, _| {
+        let process = env.find_class("android/os/Process")?;
+        let priority = env
+            .get_static_field(&process, "THREAD_PRIORITY_DISPLAY", "I")?
+            .i()?;
+        env.call_static_method(
+            &process,
+            "setThreadPriority",
+            "(I)V",
+            &[JValue::Int(priority)],
+        )?;
+        log::info!("Requested Android display priority {priority}");
+        Ok(())
+    });
+}

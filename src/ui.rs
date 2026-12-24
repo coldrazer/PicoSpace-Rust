@@ -469,12 +469,12 @@ impl Ui {
                     )
                 } else if h.saved {
                     format!("Saved    /    {}", h.filename())
-                } else if h.capture == 3600 {
+                } else if h.capture == crate::metrics::RUN {
                     "Capture saved    /    frames.csv".into()
                 } else if h.frames == 0 {
                     "Warming up".into()
                 } else {
-                    format!("Capture    {} / 3600", h.capture)
+                    format!("Capture    {} / {}", h.capture, crate::metrics::RUN)
                 };
                 self.center(1472., 838., 20., MUTED, &message);
             }
@@ -696,7 +696,7 @@ const GUIDES: [(&str, &[&str]); 5] = [
             "6.3.4 and logs the same text.",
             "",
             "Reset stats starts a fresh",
-            "3600-interval CSV capture.",
+            "10,800-interval CSV capture.",
             "See README for file access.",
         ],
     ),

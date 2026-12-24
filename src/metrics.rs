@@ -8,9 +8,22 @@ use std::{
 
 const WARMUP: usize = 120;
 const WINDOW: usize = 300;
-const RUN: usize = 3600;
+pub const RUN: usize = 10_800;
+
+// Wall-clock subdivisions, all in ms. Retirement is from the preceding
+// submission's slack, so all five measurements belong to the same interval.
+#[derive(Default, Clone, Copy)]
+pub struct Phases {
+    pub retire: f64,
+    pub fallback: bool,
+    pub wait: f64,
+    pub prepare: f64,
+    pub acquire: f64,
+    pub finish: f64,
+}
 
 struct Sample {
+    phases: Phases,
     interval: f64,
     after_wait: f64,
     draw: f64,
@@ -60,6 +73,7 @@ impl Metrics {
         draw: f64,
         prior_gpu: Option<f64>,
         period_ns: i64,
+        phases: Phases,
     ) {
         let Some(last) = self.last.replace(now) else {
             return;
@@ -72,6 +86,7 @@ impl Metrics {
             return;
         }
         self.samples.push(Sample {
+            phases,
             interval: (now - last).as_secs_f64() * 1000.,
             after_wait,
             draw,
@@ -115,7 +130,7 @@ fn export(path: PathBuf, samples: &[Sample]) -> io::Result<()> {
     let mut f = io::BufWriter::new(std::fs::File::create(&tmp)?);
     writeln!(
         f,
-        "interval,submit_interval_ms,predicted_period_ms,after_wait_ms,draw_ms,prior_image_gpu_ms"
+        "interval,submit_interval_ms,predicted_period_ms,after_wait_ms,draw_ms,prior_image_gpu_ms,retire_ms,wait_ms,prepare_ms,acquire_ms,finish_ms,collect_in_draw"
     )?;
     for (i, s) in samples.iter().enumerate() {
         write!(
@@ -130,7 +145,17 @@ fn export(path: PathBuf, samples: &[Sample]) -> io::Result<()> {
         if let Some(ms) = s.prior_gpu {
             write!(f, "{ms:.6}")?;
         }
-        writeln!(f)?;
+        let p = s.phases;
+        writeln!(
+            f,
+            ",{:.6},{:.6},{:.6},{:.6},{:.6},{}",
+            p.retire,
+            p.wait,
+            p.prepare,
+            p.acquire,
+            p.finish,
+            u8::from(p.fallback)
+        )?;
     }
     f.flush()?;
     std::fs::rename(tmp, path)
@@ -147,6 +172,33 @@ mod tests {
         assert_eq!(percentile(&values, 100), 200.);
     }
     #[test]
+    fn phase_csv_preserves_slow_samples_and_missing_gpu_time() {
+        let file = std::env::temp_dir().join(format!("picospace-{}.csv", std::process::id()));
+        let sample = Sample {
+            interval: 29.25,
+            budget: 16.666666,
+            after_wait: 4.,
+            draw: 1.,
+            prior_gpu: None,
+            phases: Phases {
+                wait: 23.,
+                prepare: 1.,
+                acquire: 1.,
+                finish: 1.,
+                retire: 2.,
+                fallback: true,
+            },
+        };
+        export(file.clone(), &[sample]).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(file).unwrap();
+        let mut lines = text.lines();
+        assert_eq!(lines.next().unwrap().split(',').count(), 12);
+        assert_eq!(lines.next().unwrap(), "1,29.250000,16.666666,4.000000,1.000000,,2.000000,23.000000,1.000000,1.000000,1.000000,1");
+        assert!(lines.next().is_none());
+    }
+
+    #[test]
     fn warmup_and_full_window() {
         let mut m = Metrics::new(None);
         let start = Instant::now();
@@ -157,6 +209,7 @@ mod tests {
                 0.1,
                 None,
                 10_000_000,
+                Phases::default(),
             );
         }
         assert_eq!(m.window, 1);
@@ -254,6 +307,7 @@ impl Hud {
         }
         self.trace.push_back(dt as f32);
         self.batch.push(Sample {
+            phases: Phases::default(),
             interval: dt,
             after_wait,
             draw,
