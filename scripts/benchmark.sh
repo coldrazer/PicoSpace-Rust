@@ -20,6 +20,7 @@ pid=$(device shell pidof "$pkg" | tr -d '\r')
 echo "Sampling 10,800 intervals on $serial, PID $pid. Leave the emulator focused."
 pico-cli perf live run --device "$serial" --package "$pkg" --duration 180 --save -o "$out/pico-live.json" >"$out/profiler.log" 2>&1 &
 profiler=$!
+trap 'kill "$profiler" 2>/dev/null || true' EXIT
 i=0
 while [ "$i" -lt 115 ]; do
     device logcat -d --pid="$pid" -s SpatialBench:I > "$out/session.txt"
@@ -34,4 +35,5 @@ device shell dumpsys meminfo "$pkg" > "$out/memory.txt"
 device shell dumpsys display | grep -m 1 'DisplayDeviceInfo.*Built-in Screen' > "$out/display.txt"
 device shell 'getprop ro.product.model; getprop ro.build.display.id; getprop ro.build.version.sdk; dumpsys package com.pico.xr.openxr_runtime | grep versionName' > "$out/device.txt"
 wait "$profiler" || { echo "PICO CLI profiler error, see profiler.log."; exit 1; }
+trap - EXIT
 python3 scripts/summarize.py "$out" "$apk"

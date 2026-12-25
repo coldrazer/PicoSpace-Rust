@@ -17,8 +17,8 @@ openxr = "0.23"
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", features = ["native-activity"] }
-android_logger = "0.15"
-jni = "0.21"
+android_logger = { version = "0.15", default-features = false }
+jni = "0.22"
 
 [profile.release]
 lto = "thin"

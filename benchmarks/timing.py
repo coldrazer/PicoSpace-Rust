@@ -52,6 +52,12 @@ for pkg in order:
     pid = shell("pidof", pkg)
     assert pid.isdigit()
     if pkg == r:
+        for _ in range(15):
+            if "Session FOCUSED" in adb(
+                "logcat", "-d", "--pid=" + pid, "-s", "SpatialBench:I"
+            ):
+                break
+            time.sleep(1)
         shell("input", "keyevent", "KEYCODE_P")
         time.sleep(3)
         shell("input", "keyevent", "KEYCODE_T")

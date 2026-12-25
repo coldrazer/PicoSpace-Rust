@@ -32,12 +32,39 @@ fn main() {
     }
 }
 
+fn packbits(src: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(src.len() / 4);
+    let mut i = 0;
+    while i < src.len() {
+        let mut run = 1;
+        while i + run < src.len() && run < 128 && src[i + run] == src[i] {
+            run += 1;
+        }
+        if run >= 3 {
+            out.push((257 - run) as u8);
+            out.push(src[i]);
+            i += run;
+        } else {
+            let start = i;
+            while i < src.len() && i - start < 128 {
+                if i + 2 < src.len() && src[i] == src[i + 1] && src[i] == src[i + 2] {
+                    break;
+                }
+                i += 1;
+            }
+            out.push((i - start - 1) as u8);
+            out.extend_from_slice(&src[start..i]);
+        }
+    }
+    out
+}
+
 // One immutable atlas: ASCII glyph masks above a strip of roughness levels
 // for the fixed 512x256 linear RGBE studio panorama supplied with the bench.
 fn atlas() {
     println!("cargo:rerun-if-changed=assets/studio_ibl.hdr");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let mut pixels = vec![0u8; 1024 * 768 * 4];
+    let mut glyph_mask = vec![0u8; 1024 * 480];
     let font = fontdue::Font::from_bytes(
         epaint_default_fonts::UBUNTU_LIGHT,
         fontdue::FontSettings::default(),
@@ -51,7 +78,7 @@ fn atlas() {
         assert!(m.width < 58 && m.height < 72);
         for row in 0..m.height {
             for col in 0..m.width {
-                pixels[4 * ((y + row) * 1024 + x + col)] = b[row * m.width + col];
+                glyph_mask[(y + row) * 1024 + x + col] = b[row * m.width + col];
             }
         }
         let record = [
@@ -67,6 +94,7 @@ fn atlas() {
     }
     metrics.push_str("];");
     std::fs::write(out.join("glyphs.rs"), metrics).unwrap();
+    std::fs::write(out.join("glyphs.rle"), packbits(&glyph_mask)).unwrap();
     let hdr = include_bytes!("assets/studio_ibl.hdr");
     let rgb = hdr
         .strip_prefix(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 256 +X 512\n")
@@ -78,13 +106,12 @@ fn atlas() {
         .iter()
         .map(|p| [0, 1, 2].map(|c| p[c] as f32 * 2f32.powi(i32::from(p[3]) - 136)))
         .collect();
+    let mut ibl = Vec::with_capacity(174_760 * 3);
     for l in 0..=7 {
         let w = 512 >> l;
-        let x = 1024 - 2 * w;
-        for (idx, p) in level.iter().enumerate() {
-            let start = 4 * ((512 + idx / w) * 1024 + x + idx % w);
-            for c in 0..3 {
-                pixels[start + c] = ((p[c] / 16.).sqrt() * 255.).round() as u8;
+        for p in &level {
+            for &v in p {
+                ibl.push(((v / 16.).sqrt() * 255.).round() as u8);
             }
         }
         let mut next = Vec::new();
@@ -98,5 +125,5 @@ fn atlas() {
         }
         level = next;
     }
-    std::fs::write(out.join("atlas.rgba"), pixels).unwrap();
+    std::fs::write(out.join("ibl.rgb"), ibl).unwrap();
 }

@@ -106,6 +106,14 @@ def run(n, code, hz):
     assert "Status: ok" in launch
     time.sleep(2)
     if code == "R":
+        pid = sh("pidof " + pkg)
+        for _ in range(15):
+            if pid.isdigit() and "Session FOCUSED" in adb(
+                "logcat", "-d", "--pid=" + pid, "-s", "SpatialBench:I"
+            ):
+                break
+            time.sleep(1)
+            pid = sh("pidof " + pkg)
         sh("input keyevent KEYCODE_P")
     time.sleep(5)
     focus(pkg)
@@ -204,12 +212,17 @@ def run(n, code, hz):
 
 
 hz = verify()
+start = int(sys.argv[2] if len(sys.argv) > 2 else 1)
+existing = []
+if start > 1 and (out / "runs.csv").exists():
+    with open(out / "runs.csv") as f:
+        existing = [r for r in csv.DictReader(f) if int(r["run"]) < start]
 for n, code in enumerate("KRRKKRRK", 1):
-    if n < int(sys.argv[2] if len(sys.argv) > 2 else 1):
+    if n < start:
         continue
     row = run(n, code, hz)
-    with open(out / "runs.csv", "w" if n == 1 else "a") as f:
+    existing.append(row)
+    with open(out / "runs.csv", "w") as f:
         w = csv.DictWriter(f, fieldnames=row.keys())
-        if n == 1:
-            w.writeheader()
-        w.writerow(row)
+        w.writeheader()
+        w.writerows(existing)

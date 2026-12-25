@@ -23,10 +23,13 @@ fn projection(f: xr::Fovf) -> Mat4 {
 pub fn constants(view: &xr::View, bench: &crate::bench::Bench, encode: bool) -> [f32; 32] {
     let p = view.pose.position;
     let q = view.pose.orientation;
-    let pose = Mat4::from_rotation_translation(
-        Quat::from_xyzw(q.x, q.y, q.z, q.w).normalize(),
-        Vec3::new(p.x, p.y, p.z),
-    );
+    let q = Quat::from_xyzw(q.x, q.y, q.z, q.w);
+    let orientation = if q.length_squared() > 0. {
+        q.normalize()
+    } else {
+        Quat::IDENTITY
+    };
+    let pose = Mat4::from_rotation_translation(orientation, Vec3::new(p.x, p.y, p.z));
     let mut data = [0.; 32];
     data[..16].copy_from_slice(&(projection(view.fov) * pose.inverse()).to_cols_array());
     data[16..20].copy_from_slice(&[p.x, p.y, p.z, if encode { 1. } else { 0. }]);

@@ -63,14 +63,30 @@ impl Ray {
     }
 }
 
+pub fn reanchor_ray_to_plane(ray: &mut Ray, origin: Vec3, plane_z: f32) {
+    if ray.dir.z >= -0.01 {
+        return;
+    }
+    let t = (-plane_z - ray.pos.z) / ray.dir.z;
+    if t <= 0. {
+        return;
+    }
+    let target = ray.pos + ray.dir * t;
+    let dir = (target - origin).normalize_or_zero();
+    if dir.length_squared() > 0. {
+        ray.pos = origin;
+        ray.dir = dir;
+    }
+}
+
 #[derive(Default)]
 pub struct Gestures {
     pub taps: u32,
     pub drags: u32,
     pub scales: u32,
     pub delta: Vec3,
-    held: bool,
-    drag: Option<(Vec3, Vec2)>,
+    held: [bool; 2],
+    drag: Option<(usize, Vec3, Vec2)>,
     moved: bool,
     pinch: Option<(f32, f32)>,
 }
@@ -101,6 +117,7 @@ pub struct Bench {
     pub input: &'static str,
     pub notice: (&'static str, f32),
     pub allowed: bool,
+    pub hands_supported: bool,
     pub source: [bool; 2],
     displayed: [f32; 3],
 }
@@ -133,6 +150,7 @@ impl Default for Bench {
             notice: ("", 0.),
             source: [false; 2],
             allowed: false,
+            hands_supported: false,
             displayed: [1.25, 0.30, 1.],
         }
     }
@@ -158,7 +176,7 @@ impl Bench {
         self.notice = (msg, 2.8);
     }
     pub fn tick(&mut self, dt: f32) {
-        self.notice.1 -= dt;
+        self.notice.1 = (self.notice.1 - dt).max(0.);
         if self.spin {
             self.yaw = (self.yaw + 0.42 * dt).rem_euclid(std::f32::consts::TAU);
         }
@@ -213,10 +231,12 @@ impl Bench {
             Cull => self.cull = (self.cull + 1) % 3,
             Mixed => self.mixed = !self.mixed,
             Reset => {
-                let (held, allowed) = (self.gestures.held, self.allowed);
+                let (held, allowed, hands_supported) =
+                    (self.gestures.held, self.allowed, self.hands_supported);
                 *self = Self::default();
                 self.gestures.held = held;
                 self.allowed = allowed;
+                self.hands_supported = hands_supported;
                 self.say("Scene reset");
             }
             Clear => {
@@ -252,23 +272,41 @@ impl Bench {
         locked: bool,
     ) -> Option<Action> {
         self.source = rays.map(|r| r.is_some());
-        let primary = rays
-            .iter()
-            .flatten()
-            .find(|r| r.pressed)
-            .or_else(|| rays.iter().flatten().next())
-            .copied();
-        self.cursor = primary.and_then(Ray::cursor);
+        let prev_held = self.gestures.held;
+        let active_drag = self
+            .gestures
+            .drag
+            .and_then(|(idx, _, _)| rays[idx].map(|r| (idx, r)));
+        let primary = active_drag.or_else(|| {
+            rays.iter()
+                .enumerate()
+                .filter_map(|(i, r)| r.map(|r| (i, r)))
+                .find(|&(i, r)| r.pressed && !prev_held[i])
+                .or_else(|| {
+                    rays.iter()
+                        .enumerate()
+                        .filter_map(|(i, r)| r.map(|r| (i, r)))
+                        .find(|&(_, r)| r.pressed)
+                })
+                .or_else(|| {
+                    rays.iter()
+                        .enumerate()
+                        .filter_map(|(i, r)| r.map(|r| (i, r)))
+                        .next()
+                })
+        });
+        self.cursor = primary.and_then(|(_, r)| r.cursor());
         self.input = match primary {
-            Some(r) if r.hand => "Hand",
+            Some((_, r)) if r.hand => "Hand",
             Some(_) => "Controller",
             None => "Waiting",
         };
         let z = DIST[self.distance];
-        let radius = self.diameter() * 0.65;
+        let diameter = self.diameter();
+        let radius = diameter * 0.65;
         let g = &mut self.gestures;
-        let Some(r) = primary else {
-            g.held = false;
+        let Some((idx, r)) = primary else {
+            g.held = [false; 2];
             g.drag = None;
             g.pinch = None;
             return None;
@@ -276,8 +314,8 @@ impl Bench {
         if locked {
             g.drag = None;
             g.pinch = None;
-            let down = r.pressed && !g.held;
-            g.held = r.pressed;
+            g.held = rays.map(|ray| ray.is_some_and(|x| x.pressed));
+            let down = r.pressed && !prev_held[idx];
             return self
                 .cursor
                 .filter(|_| down)
@@ -296,13 +334,13 @@ impl Bench {
                     }
                 }
                 g.drag = None;
-                g.held = true;
+                g.held = [true, true];
                 return None;
             }
         }
         g.pinch = None;
-        let pressed = r.pressed && !g.held;
-        g.held = r.pressed;
+        let pressed = r.pressed && !prev_held[idx];
+        g.held = rays.map(|ray| ray.is_some_and(|x| x.pressed));
         if !r.pressed {
             if g.drag.take().is_some() && !g.moved {
                 g.taps += 1;
@@ -318,26 +356,29 @@ impl Bench {
                 return Some(hit.action);
             }
             if let Some(p) = r.at(z) {
-                if (p - Vec2::new(0., 0.055 * z)).length() < radius
-                    || self.load > 0 && p.length() < z * 0.28
-                {
-                    g.drag = Some((r.pos, p));
+                let offset = p - Vec2::new(0., 0.055 * z);
+                let hit_grid =
+                    self.load > 0 && offset.abs().max_element() < z * 0.325 + diameter * 0.5;
+                if offset.length() < radius || hit_grid {
+                    g.drag = Some((idx, r.pos, p));
                     g.moved = false;
                     g.delta = Vec3::ZERO;
                 }
             }
         }
-        if let (Some((pos, last)), Some(p)) = (g.drag, r.at(z)) {
-            let delta = p - last;
-            if delta.length() > 0.003 * z || g.moved && delta.length() > 0.0005 {
-                g.moved = true;
-                g.drags += 1;
-                g.drag = Some((pos, p));
-                g.delta += Vec3::new(delta.x, delta.y, r.pos.z - pos.z - g.delta.z);
-                self.yaw += delta.x * 4. / z;
-                self.pitch = (self.pitch - delta.y * 4. / z)
-                    .clamp(-std::f32::consts::FRAC_PI_4, std::f32::consts::FRAC_PI_4);
-                self.spin = false;
+        if let (Some((drag_idx, pos, last)), Some(p)) = (g.drag, r.at(z)) {
+            if drag_idx == idx {
+                let delta = p - last;
+                if delta.length() > 0.003 * z || g.moved && delta.length() > 0.0005 {
+                    g.moved = true;
+                    g.drags += 1;
+                    g.drag = Some((drag_idx, pos, p));
+                    g.delta += Vec3::new(delta.x, delta.y, r.pos.z - pos.z - g.delta.z);
+                    self.yaw += delta.x * 4. / z;
+                    self.pitch = (self.pitch - delta.y * 4. / z)
+                        .clamp(-std::f32::consts::FRAC_PI_4, std::f32::consts::FRAC_PI_4);
+                    self.spin = false;
+                }
             }
         }
         None
@@ -345,10 +386,16 @@ impl Bench {
     // Advance to a known, reproducible scene while keeping the active environment and input.
     pub fn set_case(&mut self, i: usize) {
         let (shape, mat, distance, light, cull) = case(i);
-        let (mixed, allowed, held) = (self.mixed, self.allowed, self.gestures.held);
+        let (mixed, allowed, hands_supported, held) = (
+            self.mixed,
+            self.allowed,
+            self.hands_supported,
+            self.gestures.held,
+        );
         *self = Self {
             mixed,
             allowed,
+            hands_supported,
             shape,
             mat,
             distance,

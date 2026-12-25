@@ -3,12 +3,40 @@ use log::{error, info};
 use std::{
     io::{self, Write},
     path::PathBuf,
+    sync::{
+        atomic::{AtomicU8, Ordering},
+        Arc,
+    },
+    thread::JoinHandle,
     time::Instant,
 };
 
 const WARMUP: usize = 120;
 const WINDOW: usize = 300;
 pub const RUN: usize = 10_800;
+
+const STATUS_IDLE: u8 = 0;
+const STATUS_WRITING: u8 = 1;
+const STATUS_SAVED: u8 = 2;
+const STATUS_FAILED: u8 = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum CaptureStatus {
+    #[default]
+    Unavailable,
+    Recording(usize),
+    Writing,
+    Saved,
+    Failed,
+}
+
+pub fn write_atomic(path: &PathBuf, content: &[u8]) -> io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut f = io::BufWriter::new(std::fs::File::create(&tmp)?);
+    f.write_all(content)?;
+    f.flush()?;
+    std::fs::rename(tmp, path)
+}
 
 // Wall-clock subdivisions, all in ms. Retirement is from the preceding
 // submission's slack, so all five measurements belong to the same interval.
@@ -37,9 +65,29 @@ pub struct Metrics {
     samples: Vec<Sample>,
     window: u64,
     output: Option<PathBuf>,
+    export_status: Arc<AtomicU8>,
+    export_task: Option<JoinHandle<()>>,
+}
+impl Drop for Metrics {
+    fn drop(&mut self) {
+        if let Some(task) = self.export_task.take() {
+            let _ = task.join();
+        }
+    }
 }
 fn percentile(sorted: &[f64], pct: usize) -> f64 {
-    sorted[(sorted.len() * pct).div_ceil(100) - 1]
+    let idx = (sorted.len() * pct)
+        .div_ceil(100)
+        .saturating_sub(1)
+        .min(sorted.len() - 1);
+    sorted[idx]
+}
+fn mean_gpu(samples: &[Sample]) -> Option<f64> {
+    let (sum, count) = samples
+        .iter()
+        .filter_map(|s| s.prior_gpu)
+        .fold((0.0_f64, 0_usize), |(acc, n), v| (acc + v, n + 1));
+    (count > 0).then(|| sum / count as f64)
 }
 
 impl Metrics {
@@ -50,13 +98,19 @@ impl Metrics {
             samples: Vec::with_capacity(RUN),
             window: 0,
             output: directory.map(|p| p.join("frames.csv")),
+            export_status: Arc::new(AtomicU8::new(STATUS_IDLE)),
+            export_task: None,
         }
     }
-    pub fn progress(&self) -> usize {
-        if self.output.is_none() {
-            RUN
-        } else {
-            self.samples.len()
+    pub fn progress(&self) -> CaptureStatus {
+        if self.output.is_some() {
+            return CaptureStatus::Recording(self.samples.len());
+        }
+        match self.export_status.load(Ordering::Acquire) {
+            STATUS_WRITING => CaptureStatus::Writing,
+            STATUS_SAVED => CaptureStatus::Saved,
+            STATUS_FAILED => CaptureStatus::Failed,
+            _ => CaptureStatus::Unavailable,
         }
     }
     pub fn reset(&mut self) {
@@ -103,21 +157,30 @@ impl Metrics {
         let avg = times.iter().sum::<f64>() / WINDOW as f64;
         let slow = batch.iter().filter(|s| s.interval > 1.5 * s.budget).count();
         let draw = batch.iter().map(|s| s.draw).sum::<f64>() / WINDOW as f64;
-        let gpu = batch
-            .iter()
-            .map(|s| s.prior_gpu)
-            .sum::<Option<f64>>()
-            .map(|sum| format!("{:.4}", sum / WINDOW as f64))
+        let gpu = mean_gpu(batch)
+            .map(|mean| format!("{mean:.4}"))
             .unwrap_or_else(|| "NA".into());
-        info!("BENCH window={} n={WINDOW} fps={:.3} mean_ms={avg:.4} p50_ms={:.4} p95_ms={:.4} p99_ms={:.4} max_ms={:.4} period_ms={:.4} over_1_5x={slow} draw_ms={draw:.4} gpu_ms={gpu}",
-            self.window,1000./avg,percentile(&times,50),percentile(&times,95),percentile(&times,99),times[WINDOW-1],batch[0].budget);
+        let fps = if avg > 0. { 1000. / avg } else { 0. };
+        info!("BENCH window={} n={WINDOW} fps={fps:.3} mean_ms={avg:.4} p50_ms={:.4} p95_ms={:.4} p99_ms={:.4} max_ms={:.4} period_ms={:.4} over_1_5x={slow} draw_ms={draw:.4} gpu_ms={gpu}",
+            self.window,percentile(&times,50),percentile(&times,95),percentile(&times,99),times[WINDOW-1],batch[0].budget);
         if self.samples.len() == RUN {
             if let Some(path) = self.output.take() {
+                if let Some(prev) = self.export_task.take() {
+                    let _ = prev.join();
+                }
                 let samples = std::mem::replace(&mut self.samples, Vec::with_capacity(RUN));
-                std::thread::spawn(move || match export(path, &samples) {
-                    Ok(()) => info!("CSV_READY samples={RUN} files/frames.csv"),
-                    Err(e) => error!("CSV export: {e}"),
-                });
+                let status = Arc::clone(&self.export_status);
+                status.store(STATUS_WRITING, Ordering::Release);
+                self.export_task = Some(std::thread::spawn(move || match export(path, &samples) {
+                    Ok(()) => {
+                        status.store(STATUS_SAVED, Ordering::Release);
+                        info!("CSV_READY samples={RUN} files/frames.csv");
+                    }
+                    Err(e) => {
+                        status.store(STATUS_FAILED, Ordering::Release);
+                        error!("CSV export: {e}");
+                    }
+                }));
             } else {
                 self.samples.clear();
             }
@@ -241,7 +304,7 @@ pub struct Hud {
     pub results: Vec<String>,
     batch: Vec<Sample>,
     last: Option<Instant>,
-    pub capture: usize,
+    pub capture: CaptureStatus,
 }
 impl Hud {
     pub fn steps(&self) -> usize {
@@ -314,7 +377,7 @@ impl Hud {
             prior_gpu,
             budget,
         });
-        if self.frames.is_multiple_of(12) {
+        if self.batch.len() == 1 || self.batch.len().is_multiple_of(12) {
             let recent = &self.batch[self.batch.len().saturating_sub(120)..];
             let n = recent.len() as f64;
             let mut sorted = [0.; 120];
@@ -324,28 +387,25 @@ impl Hud {
             let sorted = &mut sorted[..recent.len()];
             sorted.sort_unstable_by(f64::total_cmp);
             self.avg = sorted.iter().sum::<f64>() / n;
-            self.fps = 1000. / self.avg;
+            self.fps = if self.avg > 0. { 1000. / self.avg } else { 0. };
             self.p95 = percentile(sorted, 95);
             self.p99 = percentile(sorted, 99);
             self.cpu = recent.iter().map(|s| s.after_wait).sum::<f64>() / n;
-            self.gpu = recent
-                .iter()
-                .map(|s| s.prior_gpu)
-                .sum::<Option<f64>>()
-                .map(|v| v / n);
+            self.gpu = mean_gpu(recent);
         }
         if self.batch.len() == self.samples() {
             if let Some(i) = self.sweep {
                 let mut times: Vec<_> = self.batch.iter().map(|s| s.interval).collect();
                 times.sort_unstable_by(f64::total_cmp);
                 let n = times.len() as f64;
-                let fps = n * 1000. / times.iter().sum::<f64>();
-                let gpu = self
-                    .batch
-                    .iter()
-                    .map(|s| s.prior_gpu)
-                    .sum::<Option<f64>>()
-                    .map(|sum| format!("{:.3}", sum / n))
+                let total_ms = times.iter().sum::<f64>();
+                let fps = if total_ms > 0. {
+                    n * 1000. / total_ms
+                } else {
+                    0.
+                };
+                let gpu = mean_gpu(&self.batch)
+                    .map(|mean| format!("{mean:.3}"))
                     .unwrap_or_else(|| "NA".into());
                 let label = if self.suite {
                     use crate::bench::{case, CULL, DIST, MATS, SHAPES};

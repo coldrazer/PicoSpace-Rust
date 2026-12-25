@@ -59,10 +59,10 @@ fn held_reset_fires_once() {
 #[test]
 fn surface_controls_and_exports() {
     let mut b = Bench::default();
-    for i in 0..MATS.len() {
+    for (i, &name) in MATS.iter().enumerate() {
         b.action(Action::Material(i));
         let code = b.snippet();
-        assert!(code.contains(MATS[i]));
+        assert!(code.contains(name));
         assert_eq!(code.contains("UnlitMaterial"), matches!(i, 2 | 3));
         assert_eq!(code.contains("setOpacity"), i == 1);
         assert_eq!(code.contains("PolygonFillMode.LINE"), i == 3);
@@ -180,4 +180,107 @@ fn world_and_hud_draw_ranges_stay_in_bounds_across_scene_changes() {
         assert_eq!((ui.vertices.len() - ui.world_end as usize) % 3, 0);
         assert_eq!(b.count(), LOAD[b.load] * LOAD[b.load]);
     }
+}
+
+#[test]
+fn ray_reanchor_guards_backwards_and_past_plane_rays() {
+    let mut back = Ray {
+        pos: Vec3::ZERO,
+        dir: Vec3::Z,
+        pressed: false,
+        hand: true,
+    };
+    reanchor_ray_to_plane(&mut back, Vec3::new(0.1, 0., -0.2), crate::ui::Z);
+    assert_eq!(back.pos, Vec3::ZERO);
+    assert_eq!(back.dir, Vec3::Z);
+
+    let mut past = Ray {
+        pos: Vec3::new(0., 0., -2.0),
+        dir: Vec3::NEG_Z,
+        pressed: false,
+        hand: true,
+    };
+    reanchor_ray_to_plane(&mut past, Vec3::new(0.1, 0., -2.1), crate::ui::Z);
+    assert_eq!(past.pos, Vec3::new(0., 0., -2.0));
+    assert_eq!(past.dir, Vec3::NEG_Z);
+
+    let mut forward = Ray {
+        pos: Vec3::ZERO,
+        dir: Vec3::NEG_Z,
+        pressed: false,
+        hand: true,
+    };
+    let origin = Vec3::new(0.15, -0.05, -0.3);
+    reanchor_ray_to_plane(&mut forward, origin, crate::ui::Z);
+    assert_eq!(forward.pos, origin);
+    let hit = forward.cursor().unwrap();
+    assert!((hit.x - 900.).abs() < 1e-3 && (hit.y - 500.).abs() < 1e-3);
+}
+
+#[test]
+fn hud_and_metrics_handle_unavailable_capture_and_partial_gpu() {
+    use crate::metrics::{CaptureStatus, Metrics, Phases};
+
+    let m = Metrics::new(None);
+    assert_eq!(m.progress(), CaptureStatus::Unavailable);
+
+    let mut h = Hud::default();
+    let mut t = Instant::now();
+    for j in 0..=h.warmup() + 2 {
+        t += Duration::from_millis(16);
+        let gpu = if j == h.warmup() + 1 { None } else { Some(0.4) };
+        h.frame(t, 0.5, 0.1, gpu, 16.67);
+    }
+    assert!(h.fps > 60. && h.avg > 0.);
+    assert!(h.gpu.is_none());
+
+    let mut h2 = Hud::default();
+    h2.begin_sweep(false);
+    let mut t2 = Instant::now();
+    let count = h2.warmup() + h2.samples();
+    for j in 0..=count {
+        t2 += Duration::from_millis(16);
+        let gpu = if j == h2.warmup() + 1 {
+            None
+        } else {
+            Some(0.5)
+        };
+        h2.frame(t2, 0.5, 0.1, gpu, 16.67);
+    }
+    assert!(h2.results[0].ends_with(",0.500"));
+    let _ = Phases::default();
+}
+
+#[test]
+fn multi_instance_grid_outer_corner_is_tappable() {
+    let mut b = Bench::default();
+    b.action(Action::Load(3));
+    let z = DIST[b.distance];
+    let corner = Ray {
+        pos: Vec3::new(0.30 * z, 0.055 * z + 0.30 * z, 0.),
+        dir: Vec3::NEG_Z,
+        pressed: true,
+        hand: false,
+    };
+    assert_eq!(b.interact([Some(corner), None], &[], false), None);
+    let release = Ray {
+        pressed: false,
+        ..corner
+    };
+    assert_eq!(
+        b.interact([Some(release), None], &[], false),
+        Some(Action::Spin)
+    );
+}
+
+#[test]
+fn packed_atlas_unpacks_glyphs_and_ibl_levels() {
+    let rgba = crate::ui::atlas_rgba();
+    assert_eq!(rgba.len(), 1024 * 768 * 4);
+    let glyph_nonzero = (0..1024 * 480).filter(|&i| rgba[4 * i] > 0).count();
+    let ibl_nonzero = (512 * 1024..768 * 1024)
+        .filter(|&i| rgba[4 * i] > 0 || rgba[4 * i + 1] > 0 || rgba[4 * i + 2] > 0)
+        .count();
+    assert!(glyph_nonzero > 10_000);
+    assert!(ibl_nonzero > 100_000);
 }

@@ -6,16 +6,20 @@ use ash::vk;
 fn memory(
     g: &Gpu,
     req: vk::MemoryRequirements,
-    flags: vk::MemoryPropertyFlags,
+    preferred: vk::MemoryPropertyFlags,
+    required: vk::MemoryPropertyFlags,
 ) -> Result<vk::DeviceMemory> {
     let props = unsafe { g.instance.vk.get_physical_device_memory_properties(g.phys) };
-    let t = (0..props.memory_type_count)
-        .find(|&i| {
+    let find = |flags: vk::MemoryPropertyFlags| {
+        (0..props.memory_type_count).find(|&i| {
             req.memory_type_bits & (1 << i) != 0
                 && props.memory_types[i as usize]
                     .property_flags
                     .contains(flags)
         })
+    };
+    let t = find(preferred)
+        .or_else(|| find(required))
         .context("No suitable Vulkan memory")?;
     Ok(unsafe {
         g.device.allocate_memory(
@@ -36,6 +40,7 @@ pub(super) struct Buffer<'a> {
 }
 impl<'a> Buffer<'a> {
     pub fn new(gpu: &'a Gpu, size: usize, usage: vk::BufferUsageFlags) -> Result<Self> {
+        ensure!(size > 0, "Empty Vulkan buffer");
         let d = &gpu.device;
         unsafe {
             let mut b = Self {
@@ -50,11 +55,9 @@ impl<'a> Buffer<'a> {
                 ptr: std::ptr::null_mut(),
                 size,
             };
-            b.alloc = memory(
-                gpu,
-                d.get_buffer_memory_requirements(b.handle),
-                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-            )?;
+            let host =
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+            b.alloc = memory(gpu, d.get_buffer_memory_requirements(b.handle), host, host)?;
             d.bind_buffer_memory(b.handle, b.alloc, 0)?;
             b.ptr = d
                 .map_memory(b.alloc, 0, size as u64, vk::MemoryMapFlags::empty())?
@@ -97,18 +100,21 @@ pub(super) struct Image<'a> {
     alloc: vk::DeviceMemory,
 }
 impl<'a> Image<'a> {
-    pub fn new(gpu: &'a Gpu, size: vk::Extent2D, depth: bool) -> Result<Self> {
-        let (fmt, aspect, usage) = if depth {
+    pub fn new(gpu: &'a Gpu, size: vk::Extent2D, depth_format: Option<vk::Format>) -> Result<Self> {
+        let (fmt, aspect, usage, preferred_mem) = if let Some(fmt) = depth_format {
             (
-                vk::Format::D16_UNORM,
+                fmt,
                 vk::ImageAspectFlags::DEPTH,
-                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+                    | vk::ImageUsageFlags::TRANSIENT_ATTACHMENT,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL | vk::MemoryPropertyFlags::LAZILY_ALLOCATED,
             )
         } else {
             (
                 vk::Format::R8G8B8A8_UNORM,
                 vk::ImageAspectFlags::COLOR,
                 vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )
         };
         let d = &gpu.device;
@@ -135,6 +141,7 @@ impl<'a> Image<'a> {
             img.alloc = memory(
                 gpu,
                 d.get_image_memory_requirements(img.handle),
+                preferred_mem,
                 vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )?;
             d.bind_image_memory(img.handle, img.alloc, 0)?;
@@ -174,6 +181,7 @@ pub(super) struct Atlas<'a> {
 }
 impl<'a> Atlas<'a> {
     pub fn new(gpu: &'a Gpu, frames: &[Buffer<'_>]) -> Result<Self> {
+        ensure!(!frames.is_empty(), "Empty swapchain");
         let d = &gpu.device;
         let mut a = Self {
             image: Image::new(
@@ -182,7 +190,7 @@ impl<'a> Atlas<'a> {
                     width: 1024,
                     height: 768,
                 },
-                false,
+                None,
             )?,
             pool: vk::DescriptorPool::null(),
             sampler: vk::Sampler::null(),
@@ -264,9 +272,9 @@ impl<'a> Atlas<'a> {
     pub unsafe fn upload(&self, cmd: vk::CommandBuffer) -> Result<()> {
         let gpu = self.image.gpu;
         let d = &gpu.device;
-        let src = include_bytes!(concat!(env!("OUT_DIR"), "/atlas.rgba"));
+        let src = crate::ui::atlas_rgba();
         let mut buf = Buffer::new(gpu, src.len(), vk::BufferUsageFlags::TRANSFER_SRC)?;
-        buf.write(src)?;
+        buf.write(&src)?;
         d.begin_command_buffer(
             cmd,
             &vk::CommandBufferBeginInfo::default()

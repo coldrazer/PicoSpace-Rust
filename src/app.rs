@@ -66,6 +66,7 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
     exts.bd_controller_interaction = available.bd_controller_interaction;
     exts.bd_ultra_controller_interaction = available.bd_ultra_controller_interaction;
     let allow_hands = crate::platform::allowed(app);
+    let hands_available = available.ext_hand_tracking || available.ext_hand_interaction;
     exts.ext_hand_tracking = available.ext_hand_tracking && allow_hands;
     exts.ext_hand_interaction = available.ext_hand_interaction && allow_hands;
     exts.fb_passthrough = available.fb_passthrough;
@@ -73,7 +74,7 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
     let instance = entry.create_instance(
         &xr::ApplicationInfo {
             application_name: "Spatial Bench Native",
-            application_version: 3,
+            application_version: 4,
             engine_name: "Spatial Bench",
             engine_version: 1,
             api_version: xr::Version::new(1, 0, 0),
@@ -93,12 +94,14 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
     let (session, mut waiter, mut stream) =
         unsafe { instance.create_session::<xr::Vulkan>(system, &gpu.binding()) }
             .context("OpenXR session")?;
-    let mut controls = crate::controls::Controls::new(
-        &session,
-        exts.ext_hand_tracking && instance.supports_hand_tracking(system).unwrap_or(false),
-    )?;
+    let joint_tracking =
+        exts.ext_hand_tracking && instance.supports_hand_tracking(system).unwrap_or(false);
+    let hands_supported =
+        hands_available && (!allow_hands || joint_tracking || exts.ext_hand_interaction);
+    let mut controls = crate::controls::Controls::new(&session, joint_tracking)?;
     let mut bench = Bench::default();
     bench.allowed = allow_hands;
+    bench.hands_supported = hands_supported;
     let mut ui = Ui::default();
     let mut hud = Hud::default();
     let mut passthrough: Option<Passthrough> = None;
@@ -166,7 +169,10 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
     crate::platform::display_priority(app);
     let mut retire_ms = 0.;
     let mut check_access = true;
+    let mut exports: Vec<std::thread::JoinHandle<()>> = Vec::new();
+    let mut recreate = false;
     loop {
+        exports.retain(|h| !h.is_finished());
         let mut destroyed = false;
         let delay = if running { 0 } else { 15 };
         app.poll_events(Some(Duration::from_millis(delay)), |event| match event {
@@ -181,7 +187,10 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                         };
                         if let InputEvent::KeyEvent(key) = event {
                             if key_action(key.key_code(), &bench).is_some() {
-                                if key.action() == KeyAction::Down {
+                                if key.action() == KeyAction::Down
+                                    && key.repeat_count() == 0
+                                    && pending.len() < 16
+                                {
                                     pending.push_back(key.key_code());
                                 }
                                 return InputStatus::Handled;
@@ -206,32 +215,46 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                     hud.gap();
                     match s.state() {
                         xr::SessionState::READY => {
-                            session.begin(STEREO)?;
-                            running = true;
+                            if !running {
+                                session.begin(STEREO)?;
+                                running = true;
+                            }
                         }
                         xr::SessionState::STOPPING => {
-                            session.end()?;
-                            running = false;
+                            if running {
+                                session.end()?;
+                                running = false;
+                            }
                         }
                         xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
-                            return Ok(false)
+                            for h in exports.drain(..) {
+                                let _ = h.join();
+                            }
+                            return Ok(false);
                         }
                         _ => {}
                     }
                 }
-                xr::Event::InstanceLossPending(_) => return Ok(false),
+                xr::Event::InstanceLossPending(_) => {
+                    for h in exports.drain(..) {
+                        let _ = h.join();
+                    }
+                    return Ok(false);
+                }
                 _ => {}
             }
         }
         if !running {
             continue;
         }
-        if focused
+        if hands_available
+            && focused
             && std::mem::take(&mut check_access)
             && crate::platform::allowed(app) != allow_hands
         {
             info!("Hand tracking access changed. Recreating the OpenXR instance.");
-            return Ok(true);
+            recreate = true;
+            break;
         }
         let before_wait = Instant::now();
         let state = waiter.wait()?;
@@ -276,11 +299,12 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
             None
         };
         let mut refresh = old_cursor != bench.cursor || pressing || count.is_multiple_of(6);
-        if let Some(a) = pending
-            .pop_front()
-            .and_then(|k| key_action(k, &bench))
-            .or(now_action)
-        {
+        let key_act = if focused {
+            pending.pop_front().and_then(|k| key_action(k, &bench))
+        } else {
+            None
+        };
+        for a in [key_act, now_action].into_iter().flatten() {
             refresh = true;
             if hud.sweep.is_some() && !matches!(a, Action::Sweep | Action::Reset) {
                 bench.say("Stop the sweep to change settings");
@@ -314,7 +338,9 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                         metrics = Metrics::new(app.internal_data_path());
                     }
                     Action::Hands => {
-                        if !bench.allowed {
+                        if !bench.hands_supported {
+                            bench.say("Hand tracking unavailable");
+                        } else if !bench.allowed {
                             crate::platform::request(app);
                         } else {
                             bench.say("Hand tracking permission granted");
@@ -323,17 +349,23 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                     Action::Export => {
                         let snippet = bench.snippet();
                         let copied = crate::platform::copy(app, &snippet);
-                        info!("SDK export\n{snippet}");
-                        if app
-                            .internal_data_path()
-                            .is_some_and(|p| std::fs::write(p.join("material.kt"), snippet).is_ok())
-                        {
+                        if let Some(dir) = app.internal_data_path() {
+                            let path = dir.join("material.kt");
+                            let text = snippet.clone();
+                            exports.push(std::thread::spawn(move || {
+                                if let Err(e) = crate::metrics::write_atomic(&path, text.as_bytes())
+                                {
+                                    error!("Export write: {e}");
+                                }
+                                info!("SDK export\n{text}");
+                            }));
                             bench.say(if copied {
                                 "Copied snippet and saved material.kt"
                             } else {
                                 "Saved material.kt and logged snippet"
                             });
                         } else {
+                            info!("SDK export\n{snippet}");
                             bench.say("Snippet in logcat only");
                         }
                     }
@@ -398,13 +430,23 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                 space: xr::sys::Space::NULL,
                 layer_handle: pt.layer.as_raw(),
             };
-            // The FB layer uses the OpenXR base header prefix. openxr 0.23
-            // keeps this builder private. Both raw and the layer live through end().
-            let bg = unsafe {
-                &*std::ptr::from_ref(&raw).cast::<xr::CompositionLayerBase<xr::Vulkan>>()
-            };
             let fg = layer.layer_flags(xr::CompositionLayerFlags::BLEND_TEXTURE_SOURCE_ALPHA);
-            stream.end(time, blend, &[bg, &fg])?;
+            // Submit via raw base-header pointers directly so each concrete OpenXR
+            // layer keeps its full provenance without casting to a narrower &T.
+            let layers: [*const xr::sys::CompositionLayerBaseHeader; 2] = [
+                std::ptr::from_ref(&raw).cast(),
+                std::ptr::from_ref(fg.as_raw()).cast(),
+            ];
+            let info = xr::sys::FrameEndInfo {
+                ty: xr::sys::FrameEndInfo::TYPE,
+                next: std::ptr::null(),
+                display_time: time,
+                environment_blend_mode: blend,
+                layer_count: layers.len() as u32,
+                layers: layers.as_ptr(),
+            };
+            let res = unsafe { (instance.fp().end_frame)(session.as_raw(), &info) };
+            ensure!(res.into_raw() >= 0, "xrEndFrame failed: {res}");
         } else {
             stream.end(time, blend, &[&layer])?;
         }
@@ -439,17 +481,23 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
                     }
                 } else {
                     bench.load = saved_load;
-                    if app
-                        .internal_data_path()
-                        .is_some_and(|p| std::fs::write(p.join(hud.filename()), hud.csv()).is_ok())
-                    {
+                    if let Some(dir) = app.internal_data_path() {
+                        let filename = hud.filename();
+                        let path = dir.join(filename);
+                        let csv = hud.csv();
+                        let summary = bench.summary();
+                        exports.push(std::thread::spawn(
+                            move || match crate::metrics::write_atomic(&path, csv.as_bytes()) {
+                                Ok(()) => info!("SWEEP_READY {filename} {summary}"),
+                                Err(e) => error!("Sweep write: {e}"),
+                            },
+                        ));
                         hud.saved = true;
                         bench.say(if hud.suite {
                             "Suite complete   /   suite.csv"
                         } else {
                             "Sweep complete   /   sweep.csv"
                         });
-                        info!("SWEEP_READY {} {}", hud.filename(), bench.summary());
                     } else {
                         bench.say("Sweep logged   /   CSV unavailable");
                     }
@@ -469,7 +517,31 @@ fn session_loop(app: &AndroidApp) -> Result<bool> {
         }
         count += 1;
     }
-    Ok(false)
+    if running {
+        let _ = session.request_exit();
+        let deadline = Instant::now() + Duration::from_millis(300);
+        while running && Instant::now() < deadline {
+            match instance.poll_event(&mut buffer) {
+                Ok(Some(xr::Event::SessionStateChanged(s))) => match s.state() {
+                    xr::SessionState::STOPPING => {
+                        let _ = session.end();
+                        running = false;
+                    }
+                    xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
+                        running = false;
+                    }
+                    _ => {}
+                },
+                Ok(Some(_)) => {}
+                Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+                Err(_) => break,
+            }
+        }
+    }
+    for h in exports {
+        let _ = h.join();
+    }
+    Ok(recreate)
 }
 
 struct Passthrough {

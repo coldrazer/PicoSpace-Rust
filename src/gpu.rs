@@ -41,7 +41,7 @@ impl Gpu {
         info!("XR graphics requirements {limits:?}");
         ensure!(
             limits.min_api_version_supported <= xr::Version::new(1, 1, 0)
-                && limits.max_api_version_supported.major() >= 1,
+                && limits.max_api_version_supported >= xr::Version::new(1, 1, 0),
             "Unsupported Vulkan requirements"
         );
         // The Khronos loader and ash use ABI-compatible opaque instance handles.
@@ -202,6 +202,24 @@ impl<'a> Renderer<'a> {
         format: vk::Format,
         images: &[u64],
     ) -> Result<Self> {
+        ensure!(!images.is_empty(), "Empty swapchain");
+        let depth_format = [
+            vk::Format::D32_SFLOAT,
+            vk::Format::D24_UNORM_S8_UINT,
+            vk::Format::D16_UNORM,
+        ]
+        .into_iter()
+        .find(|&fmt| {
+            let props = unsafe {
+                gpu.instance
+                    .vk
+                    .get_physical_device_format_properties(gpu.phys, fmt)
+            };
+            props
+                .optimal_tiling_features
+                .contains(vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT)
+        })
+        .unwrap_or(vk::Format::D16_UNORM);
         let mut vertices = vec![];
         let mut ranges = vec![];
         for mesh in crate::mesh::specimens() {
@@ -241,7 +259,7 @@ impl<'a> Renderer<'a> {
             ranges,
             atlas: Atlas::new(gpu, &frames)?,
             frames,
-            depth: Image::new(gpu, extent, true)?,
+            depth: Image::new(gpu, extent, Some(depth_format))?,
             shaders: vec![],
             views: vec![],
             targets: vec![],
@@ -272,7 +290,7 @@ impl<'a> Renderer<'a> {
                     .initial_layout(vk::ImageLayout::UNDEFINED)
                     .final_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
                 vk::AttachmentDescription::default()
-                    .format(vk::Format::D16_UNORM)
+                    .format(depth_format)
                     .samples(vk::SampleCountFlags::TYPE_1)
                     .load_op(vk::AttachmentLoadOp::CLEAR)
                     .store_op(vk::AttachmentStoreOp::DONT_CARE)
@@ -458,16 +476,25 @@ impl<'a> Renderer<'a> {
                 .polygon_mode(vk::PolygonMode::FILL);
             let samples = vk::PipelineMultisampleStateCreateInfo::default()
                 .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            let additive = (4..7).contains(&id);
             let channels = [vk::PipelineColorBlendAttachmentState::default()
                 .blend_enable(true)
                 .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
-                .dst_color_blend_factor(if (4..7).contains(&id) {
+                .dst_color_blend_factor(if additive {
                     vk::BlendFactor::ONE
                 } else {
                     vk::BlendFactor::ONE_MINUS_SRC_ALPHA
                 })
-                .src_alpha_blend_factor(vk::BlendFactor::ONE)
-                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .src_alpha_blend_factor(if additive {
+                    vk::BlendFactor::ZERO
+                } else {
+                    vk::BlendFactor::ONE
+                })
+                .dst_alpha_blend_factor(if additive {
+                    vk::BlendFactor::ONE
+                } else {
+                    vk::BlendFactor::ONE_MINUS_SRC_ALPHA
+                })
                 .color_write_mask(vk::ColorComponentFlags::RGBA)];
             let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&channels);
             let ci = vk::GraphicsPipelineCreateInfo::default()
@@ -516,17 +543,25 @@ impl<'a> Renderer<'a> {
             if timed {
                 // The emulator's transfer path returned corrupt timestamps.
                 // Read completed queries directly once the image fence signals.
+                // Without WAIT_BIT a driver may still report NOT_READY on a
+                // non-blocking poll; defer collection to reuse rather than
+                // failing the session.
                 let mut ticks = [0_u64; 2];
-                d.get_query_pool_results(
-                    self.timestamps,
-                    q,
-                    &mut ticks,
-                    vk::QueryResultFlags::TYPE_64,
-                )?;
-                let mask = u64::MAX >> (64 - self.gpu.stamp_bits);
-                let elapsed = ticks[1].wrapping_sub(ticks[0]) & mask;
-                if elapsed > 0 {
-                    gpu_ms = Some(elapsed as f64 * self.gpu.stamp_ns as f64 / 1e6);
+                let flags = if blocking {
+                    vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT
+                } else {
+                    vk::QueryResultFlags::TYPE_64
+                };
+                match d.get_query_pool_results(self.timestamps, q, &mut ticks, flags) {
+                    Ok(()) => {
+                        let mask = u64::MAX >> 64u32.saturating_sub(self.gpu.stamp_bits);
+                        let elapsed = ticks[1].wrapping_sub(ticks[0]) & mask;
+                        if elapsed > 0 {
+                            gpu_ms = Some(elapsed as f64 * self.gpu.stamp_ns as f64 / 1e6);
+                        }
+                    }
+                    Err(vk::Result::NOT_READY) if !blocking => return Ok(()),
+                    Err(e) => return Err(e.into()),
                 }
             }
             d.reset_fences(&[fence])?;

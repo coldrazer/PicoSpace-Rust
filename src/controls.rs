@@ -9,14 +9,19 @@ pub fn vec(p: xr::Vector3f) -> Vec3 {
     Vec3::new(p.x, p.y, p.z)
 }
 pub fn rot(q: xr::Quaternionf) -> Quat {
-    Quat::from_xyzw(q.x, q.y, q.z, q.w).normalize()
+    let q = Quat::from_xyzw(q.x, q.y, q.z, q.w);
+    if q.length_squared() > 0. {
+        q.normalize()
+    } else {
+        Quat::IDENTITY
+    }
 }
 
 struct Side {
     path: xr::Path,
     space: xr::Space,
     tracker: Option<xr::HandTracker>,
-    pressed: bool,
+    pinched: bool,
 }
 
 pub struct Controls {
@@ -92,7 +97,7 @@ impl Controls {
                 path,
                 space: aim.create_space(s, path, xr::Posef::IDENTITY)?,
                 tracker: None,
-                pressed: false,
+                pinched: false,
             })
         };
         let sides = [side(paths[0])?, side(paths[1])?];
@@ -168,11 +173,12 @@ impl Controls {
                 hand: false,
             });
             if let Some((thumb, index)) = tips {
-                let pinch = thumb.distance(index) < if side.pressed { 0.038 } else { 0.022 };
+                let pinch = thumb.distance(index) < if side.pinched { 0.038 } else { 0.022 };
                 let center = (thumb + index) * 0.5;
-                if pinch != side.pressed {
+                if pinch != side.pinched {
                     info!("Pinch hand={i} active={pinch}");
                 }
+                side.pinched = pinch;
                 let r = ray.get_or_insert(Ray {
                     pos: center,
                     dir: (center - head).normalize_or_zero(),
@@ -181,13 +187,12 @@ impl Controls {
                 });
                 r.pressed |= pinch;
                 r.hand = true;
-                let target = r.pos + r.dir * ((-crate::ui::Z - r.pos.z) / r.dir.z.min(-0.01));
                 if pose.is_some() {
-                    r.pos = center;
-                    r.dir = (target - center).normalize_or_zero();
+                    crate::bench::reanchor_ray_to_plane(r, center, crate::ui::Z);
                 }
+            } else {
+                side.pinched = false;
             }
-            side.pressed = ray.is_some_and(|r| r.pressed);
             ray
         })
     }

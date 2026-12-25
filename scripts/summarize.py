@@ -43,7 +43,10 @@ slow = sum(dt > 1.5 * period for dt, period in zip(intervals, periods))
 gpu_samples = samples("prior_image_gpu_ms")
 device = (folder / "device.txt").read_text().splitlines()
 session = (folder / "session.txt").read_text().splitlines()
-settings = next(s.split("::app: ")[-1] for s in session if "per eye" in s)
+settings = next(
+    (s.split("::app: ")[-1] for s in session if "per eye" in s),
+    "Stereo swapchain settings unavailable",
+)
 explanation = ""
 if not app and verdict.get("category") == "SPR":
     explanation = (

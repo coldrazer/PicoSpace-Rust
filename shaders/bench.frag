@@ -36,7 +36,8 @@ vec3 sampleLevel(vec2 env,float level){
     return c*c*16.;
 }
 vec3 envMap(vec3 dir,float lod){
-    vec2 env=vec2(0.5+atan(dir.z,dir.x)/(2.*PI),acos(clamp(dir.y,-1.,1.))/PI);
+    float az=abs(dir.x)+abs(dir.z)>1e-6?atan(dir.z,dir.x):0.0;
+    vec2 env=vec2(0.5+az/(2.*PI),acos(clamp(dir.y,-1.,1.))/PI);
     return mix(sampleLevel(env,floor(lod)),sampleLevel(env,ceil(lod)),fract(lod))*s.surface.w;
 }
 vec3 fresnel(vec3 f0,float angle){

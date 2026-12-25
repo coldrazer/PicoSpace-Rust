@@ -1,10 +1,54 @@
 use crate::{
     bench::{Action::*, *},
-    metrics::Hud,
+    metrics::{CaptureStatus, Hud},
 };
 use glam::{Vec2, Vec3};
 use std::f32::consts::{FRAC_PI_2, TAU};
 include!(concat!(env!("OUT_DIR"), "/glyphs.rs"));
+
+pub fn atlas_rgba() -> Vec<u8> {
+    let glyph_rle = include_bytes!(concat!(env!("OUT_DIR"), "/glyphs.rle"));
+    let ibl_rgb = include_bytes!(concat!(env!("OUT_DIR"), "/ibl.rgb"));
+    let mut pixels = vec![0u8; 1024 * 768 * 4];
+    let mut src = 0;
+    let mut dst = 0;
+    while src < glyph_rle.len() {
+        let header = glyph_rle[src];
+        src += 1;
+        if header < 128 {
+            let len = usize::from(header) + 1;
+            for &b in &glyph_rle[src..src + len] {
+                pixels[4 * dst] = b;
+                dst += 1;
+            }
+            src += len;
+        } else {
+            let len = 257 - usize::from(header);
+            let b = glyph_rle[src];
+            src += 1;
+            for _ in 0..len {
+                pixels[4 * dst] = b;
+                dst += 1;
+            }
+        }
+    }
+    debug_assert_eq!(dst, 1024 * 480);
+    let mut offset = 0;
+    for l in 0..=7 {
+        let w = 512 >> l;
+        let h = w / 2;
+        let x = 1024 - 2 * w;
+        for row in 0..h {
+            for col in 0..w {
+                let start = 4 * ((512 + row) * 1024 + x + col);
+                pixels[start..start + 3].copy_from_slice(&ibl_rgb[offset..offset + 3]);
+                offset += 3;
+            }
+        }
+    }
+    debug_assert_eq!(offset, ibl_rgb.len());
+    pixels
+}
 
 pub const Z: f32 = 1.5;
 const UNIT: f32 = Z / 860.;
@@ -390,7 +434,7 @@ impl Ui {
                     253.,
                     53.,
                     WHITE,
-                    &if h.frames == 0 {
+                    &if h.frames == 0 || h.avg <= 0. {
                         "--".into()
                     } else {
                         format!("{:.1}", h.fps)
@@ -400,7 +444,9 @@ impl Ui {
                 self.end(1668., 263., 24., TEXT, &format!("{:.2} ms", h.avg));
                 self.round([x, 305., 392., 104.], 10., DARK);
                 let y = |dt: f32| 400. - (dt * 2.6).min(86.);
-                self.rect([x + 6., y(h.period as f32), 380., 1.6], LINE);
+                if h.period > 0. {
+                    self.rect([x + 6., y(h.period as f32), 380., 1.6], LINE);
+                }
                 for (i, (&a, &v)) in h.trace.iter().zip(h.trace.iter().skip(1)).enumerate() {
                     let xx = x + 6. + i as f32 * 3.18;
                     self.line(
@@ -469,12 +515,20 @@ impl Ui {
                     )
                 } else if h.saved {
                     format!("Saved    /    {}", h.filename())
-                } else if h.capture == crate::metrics::RUN {
-                    "Capture saved    /    frames.csv".into()
-                } else if h.frames == 0 {
-                    "Warming up".into()
                 } else {
-                    format!("Capture    {} / {}", h.capture, crate::metrics::RUN)
+                    match h.capture {
+                        CaptureStatus::Saved => "Capture saved    /    frames.csv".into(),
+                        CaptureStatus::Writing => "Saving capture    /    frames.csv".into(),
+                        CaptureStatus::Failed => "Capture write failed".into(),
+                        CaptureStatus::Unavailable => "Capture unavailable".into(),
+                        CaptureStatus::Recording(n) => {
+                            if h.frames == 0 {
+                                "Warming up".into()
+                            } else {
+                                format!("Capture    {n} / {}", crate::metrics::RUN)
+                            }
+                        }
+                    }
                 };
                 self.center(1472., 838., 20., MUTED, &message);
             }
@@ -515,13 +569,15 @@ impl Ui {
                 }
                 self.button(
                     [x, 799., 392., 52.],
-                    if b.allowed {
+                    if !b.hands_supported {
+                        "Hand tracking unavailable"
+                    } else if b.allowed {
                         "Hand tracking allowed"
                     } else {
                         "Enable hand tracking"
                     },
                     Hands,
-                    b.allowed,
+                    b.allowed && b.hands_supported,
                 );
             }
             _ => {
@@ -697,7 +753,7 @@ const GUIDES: [(&str, &[&str]); 5] = [
             "",
             "Reset stats starts a fresh",
             "10,800-interval CSV capture.",
-            "See README for file access.",
+            "See GUIDE.md for file access.",
         ],
     ),
 ];
